@@ -12,3 +12,4 @@ celery[redis]>=5.4
 django-celery-beat>=2.6       # Periodic task scheduling (DB-backed)
 django-celery-results>=2.5    # Task result storage & admin inspection
 django-storages[boto3]>=1.14
+django-cloudinary-storage>=0.3

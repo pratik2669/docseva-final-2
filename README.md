@@ -77,14 +77,18 @@ Key variables for production:
 ```ini
 DEBUG=False
 SECRET_KEY=<generate with python manage.py shell>
-ALLOWED_HOSTS=yourdomain.onrender.com
-CSRF_TRUSTED_ORIGINS=https://yourdomain.onrender.com
-DATABASE_URL=postgres://user:pass@host:5432/dbname
-REDIS_URL=redis://host:6379/0
+ALLOWED_HOSTS=docseva-pratik2669.onrender.com
+CSRF_TRUSTED_ORIGINS=https://docseva-pratik2669.onrender.com
+DATABASE_URL=<Neon pooled PostgreSQL connection string>
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-EMAIL_HOST=smtp.sendgrid.net
-EMAIL_HOST_USER=apikey
-EMAIL_HOST_PASSWORD=<sendgrid_api_key>
+EMAIL_HOST=smtp-relay.brevo.com
+EMAIL_PORT=2525
+EMAIL_HOST_USER=<brevo_smtp_username>
+EMAIL_HOST_PASSWORD=<brevo_smtp_key>
+USE_CLOUDINARY_MEDIA=True
+CLOUDINARY_CLOUD_NAME=<cloudinary_cloud_name>
+CLOUDINARY_API_KEY=<cloudinary_api_key>
+CLOUDINARY_API_SECRET=<cloudinary_api_secret>
 ```
 
 ---
@@ -93,11 +97,11 @@ EMAIL_HOST_PASSWORD=<sendgrid_api_key>
 
 1. Push code to GitHub (make sure `.env` is in `.gitignore`).
 2. Create a new Blueprint on [render.com](https://render.com) pointing at your repo.
-3. Render reads `render.yaml` and provisions: **web service**, **PostgreSQL**, **Redis**.
+3. Render reads `render.yaml` and provisions the **web service**.
 4. Set the `sync: false` variables in the Render dashboard:
-   - `ALLOWED_HOSTS`
-   - `CSRF_TRUSTED_ORIGINS`
-   - `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`
+   - `DATABASE_URL` from Neon
+   - `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` from Brevo
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` from Cloudinary
 5. The `Procfile` release command runs migrations, seeds plans, and collects static automatically.
 
 ---

@@ -40,17 +40,15 @@ docker compose logs -f web
 
 ---
 
-## Render.com (recommended production path)
+## Render.com Free Demo Path
 
 1. Push your repo to GitHub.
 2. In Render, choose **New → Blueprint** and point it at your repo.
-3. Render reads `render.yaml` and creates the web service, Postgres, and Redis automatically.
+3. Render reads `render.yaml` and creates the web service.
 4. In the web service's **Environment** tab, fill in the `sync: false` variables:
-   - `ALLOWED_HOSTS` → `yourdomain.onrender.com`
-   - `CSRF_TRUSTED_ORIGINS` → `https://yourdomain.onrender.com`
-   - `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`
-   - `DEFAULT_FROM_EMAIL`
-   - `ADMINS` (comma-separated email addresses for error alerts)
+   - `DATABASE_URL` from Neon, use the pooled PostgreSQL connection string.
+   - `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` from Brevo SMTP.
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` from Cloudinary.
 5. Deploy. Render automatically runs migrations and collects static files via `entrypoint.sh`.
 
 ---
@@ -67,7 +65,11 @@ See `.env.example` for the full list with descriptions.
 | `DEBUG` | Must be `False` |
 | `ALLOWED_HOSTS` | Your domain(s), comma-separated |
 | `CSRF_TRUSTED_ORIGINS` | Your https:// origin(s) |
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | Neon pooled PostgreSQL connection string |
+| `USE_CLOUDINARY_MEDIA` | `True` for Cloudinary uploads |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret |
 
 ---
 
@@ -82,7 +84,8 @@ See `.env.example` for the full list with descriptions.
 - [ ] `ADMINS` set to receive 500-error emails
 - [ ] `RATELIMIT_ENABLE=True`
 - [ ] `CSP_REPORT_ONLY=False`
-- [ ] Redis configured (`REDIS_URL`) for production sessions/cache
+- [ ] Neon `DATABASE_URL` configured
+- [ ] Cloudinary media credentials configured
 - [ ] Ran `python manage.py check --deploy` with no errors
 
 ---

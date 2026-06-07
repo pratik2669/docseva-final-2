@@ -4,12 +4,12 @@
 # Free/demo deployment for GitHub user: pratik2669
 #
 # BEFORE FIRST DEPLOY:
-#   - Create a Cloudflare R2 bucket and add the AWS_* values below in Render.
+#   - Create a Neon Postgres database and add DATABASE_URL in Render.
+#   - Create a Cloudinary account and add CLOUDINARY_* values in Render.
 #   - Create Brevo SMTP credentials and add EMAIL_HOST_USER/PASSWORD in Render.
 #   - Keep GOV_API_MODE="mock" until approved live integrations are ready.
 #
 # NOTE:
-#   - Render Free Postgres is temporary/limited. Upgrade before real users.
 #   - This blueprint intentionally omits Redis/Celery to keep the demo free.
 
 services:
@@ -35,9 +35,7 @@ services:
       - key: PUBLIC_BASE_URL
         value: "https://docseva-pratik2669.onrender.com"
       - key: DATABASE_URL
-        fromDatabase:
-          name: docseva-db
-          property: connectionString
+        sync: false  # Neon pooled connection string
       - key: DATABASE_SSL_REQUIRE
         value: "True"
       - key: SECURE_SSL_REDIRECT
@@ -71,23 +69,21 @@ services:
       # ── Gov API (set to "live" when ready for real integration) ───────────
       - key: GOV_API_MODE
         value: "mock"  # ⚠️ Change to "live" when gov API credentials are ready
-      # ── Media storage: S3/R2 (REQUIRED for persistent file storage) ───────
+      # ── Media storage: Cloudinary (free/demo persistent media) ────────────
       # Render's filesystem is ephemeral — files are lost on every redeploy.
-      # Enable S3-compatible storage (Cloudflare R2 is free for small usage):
+      # Cloudinary stores user uploads outside the Render container.
+      - key: USE_CLOUDINARY_MEDIA
+        value: "True"
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_PREFIX
+        value: "docseva"
       - key: USE_S3_MEDIA
-        value: "True"
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
-      - key: AWS_STORAGE_BUCKET_NAME
-        sync: false
-      - key: AWS_S3_REGION_NAME
-        value: "auto"
-      - key: AWS_S3_ENDPOINT_URL
-        sync: false  # For Cloudflare R2: https://<account-id>.r2.cloudflarestorage.com
-      - key: AWS_QUERYSTRING_AUTH
-        value: "True"
+        value: "False"
       - key: SECURITY_CONTACT
         value: "mailto:pratikbond2669@gmail.com"
       # ── Sentry monitoring (optional but recommended) ──────────────────────
@@ -102,11 +98,3 @@ services:
         value: "86400"  # 24 hours
       - key: SECURE_HSTS_SECONDS
         value: "31536000"
-
-databases:
-  # ── PostgreSQL ─────────────────────────────────────────────────────────────
-  # ⚠️ Free Render databases are temporary/limited. Upgrade before real users.
-  - name: docseva-db
-    databaseName: docseva
-    user: docseva
-    plan: free

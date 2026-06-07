@@ -260,10 +260,25 @@ STORAGES = {
     },
 }
 
+# Optional Cloudinary media storage for free/demo deployments.
+USE_CLOUDINARY_MEDIA = env_bool("USE_CLOUDINARY_MEDIA", False)
+if USE_CLOUDINARY_MEDIA:
+    CLOUDINARY_STORAGE = {
+        "CLOUD_NAME": env_required("CLOUDINARY_CLOUD_NAME"),
+        "API_KEY": env_required("CLOUDINARY_API_KEY"),
+        "API_SECRET": env_required("CLOUDINARY_API_SECRET"),
+        "SECURE": True,
+        "MEDIA_TAG": "docseva-media",
+        "PREFIX": env("CLOUDINARY_PREFIX", "docseva"),
+    }
+    STORAGES["default"] = {
+        "BACKEND": "cloudinary_storage.storage.RawMediaCloudinaryStorage"
+    }
+
 # Optional S3-compatible media storage for production scaling.
 # Enable only after setting AWS_STORAGE_BUCKET_NAME and credentials.
 USE_S3_MEDIA = env_bool("USE_S3_MEDIA", False)
-if USE_S3_MEDIA:
+if USE_S3_MEDIA and not USE_CLOUDINARY_MEDIA:
     AWS_ACCESS_KEY_ID = env_required("AWS_ACCESS_KEY_ID")
     AWS_SECRET_ACCESS_KEY = env_required("AWS_SECRET_ACCESS_KEY")
     AWS_STORAGE_BUCKET_NAME = env_required("AWS_STORAGE_BUCKET_NAME")
