@@ -47,7 +47,7 @@ Open http://127.0.0.1:8000
 | Public Share Links | Time-limited, tokenized document sharing |
 | Emergency QR | Medical info QR that works offline |
 | Support Tickets | User-to-admin ticketing with live chat |
-| Gov Hub | ABHA ID linking, appointment booking (mock mode) |
+| Gov Hub | ABHA ID linking, medical record upload, and mock eligibility/sync flows |
 | Admin Portal | Role-separated admin dashboard (admin / superadmin) |
 | Security Logs | Audit trail of all user actions |
 

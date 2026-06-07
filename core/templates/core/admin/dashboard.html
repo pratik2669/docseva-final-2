@@ -11,7 +11,7 @@
 
 <!-- Global Stats -->
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10 animate-slide-up animate-delay-1">
-  <a href="{% url 'admin_users' %}" class="stat-card group hover:border-blue-300 transition-all border-2 border-transparent">
+  <a href="{% url 'admin_users' %}" class="stat-card group hover:border-blue-500">
     <div class="icon-box bg-blue-50 text-blue-600 group-hover:scale-110 transition-transform">
       <i data-lucide="users" class="w-6 h-6"></i>
     </div>
@@ -24,7 +24,7 @@
     </div>
   </a>
 
-  <a href="{% url 'admin_documents' %}" class="stat-card group hover:border-indigo-300 transition-all border-2 border-transparent">
+  <a href="{% url 'admin_documents' %}" class="stat-card group hover:border-indigo-500">
     <div class="icon-box bg-indigo-50 text-indigo-600 group-hover:scale-110 transition-transform">
       <i data-lucide="file-text" class="w-6 h-6"></i>
     </div>
@@ -33,7 +33,7 @@
     <p class="mt-4 text-xs font-bold text-slate-500 italic">{{ storage_used_mb }} MB total usage</p>
   </a>
 
-  <a href="{% url 'admin_tickets' %}" class="stat-card group hover:border-amber-300 transition-all border-2 border-transparent">
+  <a href="{% url 'admin_tickets' %}" class="stat-card group hover:border-amber-500">
     <div class="icon-box bg-amber-50 text-amber-600 group-hover:scale-110 transition-transform">
       <i data-lucide="ticket" class="w-6 h-6"></i>
     </div>
@@ -42,7 +42,7 @@
     <p class="mt-4 text-xs font-bold text-slate-500">{{ total_tickets }} lifetime total</p>
   </a>
 
-  <a href="{% url 'admin_appointments' %}" class="stat-card group hover:border-emerald-300 transition-all border-2 border-transparent">
+  <a href="{% url 'admin_appointments' %}" class="stat-card group hover:border-emerald-500">
     <div class="icon-box bg-emerald-50 text-emerald-600 group-hover:scale-110 transition-transform">
       <i data-lucide="calendar" class="w-6 h-6"></i>
     </div>
@@ -126,8 +126,8 @@
             <div class="flex items-center gap-2 mb-1">
               <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">#{{ ticket.id }}</span>
               <span class="badge 
-                {% if ticket.status == 'OPEN' %}bg-amber-100 text-amber-700{% else %}bg-slate-100 text-slate-600{% endif %}">
-                {{ ticket.status }}
+                {% if ticket.status == 'open' %}bg-amber-100 text-amber-700{% elif ticket.status == 'closed' %}bg-emerald-100 text-emerald-700{% else %}bg-blue-50 text-blue-700{% endif %}">
+                {{ ticket.get_status_display }}
               </span>
             </div>
             <p class="font-black text-slate-900 truncate">{{ ticket.subject }}</p>

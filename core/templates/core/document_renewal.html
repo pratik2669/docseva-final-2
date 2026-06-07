@@ -61,15 +61,15 @@
           <h3 class="font-black text-slate-900 flex items-center gap-2 mb-4 uppercase text-sm tracking-widest">
             <i data-lucide="list-checks" class="w-5 h-5 text-blue-600"></i> Documents usually required
           </h3>
-          <div class="grid md:grid-cols-2 gap-3">
-            {% for item in renewal_info.required_documents %}
-              <div class="flex items-start gap-3 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition-colors group">
-                <i data-lucide="check-square" class="w-5 h-5 text-emerald-500 shrink-0 mt-0.5 group-hover:scale-110 transition-transform"></i>
-                <span class="font-bold text-slate-700 text-sm">{{ item }}</span>
-              </div>
-            {% empty %}
-              <p class="text-slate-400 italic text-sm">No specific document list available for this category.</p>
-            {% endfor %}
+          <div class="grid md:grid-cols-2 gap-3" id="renewal-checklist">
+             {% for item in renewal_info.required_documents %}
+               <label class="flex items-start gap-3 p-4 rounded-xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition-colors group cursor-pointer">
+                 <input type="checkbox" class="mt-1 renewal-check" data-item="{{ forloop.counter }}">
+                 <span class="font-bold text-slate-700 text-sm">{{ item }}</span>
+               </label>
+             {% empty %}
+               <p class="text-slate-400 italic text-sm">No specific document list available for this category.</p>
+             {% endfor %}
           </div>
         </div>
 
@@ -82,7 +82,7 @@
                 <p class="text-blue-100 mb-0 leading-relaxed">We've mapped out authorized centers nearby based on your document type and location.</p>
               </div>
               <a href="{{ renewal_map_url }}" target="_blank" rel="noopener" class="btn-modern bg-white text-blue-700 hover:bg-blue-50 py-4 px-8 text-lg shadow-xl shadow-blue-900/20">
-                <i data-lucide="map-pin" class="w-5 h-5"></i> View Nearby Centers
+                <i data-lucide="map-pin" class="w-5 h-5"></i> View Nearby Centers <i data-lucide="external-link" class="w-4 h-4 opacity-60 ml-2"></i>
               </a>
             </div>
           </div>
@@ -126,31 +126,19 @@
       </form>
     </section>
     
-    <div class="p-6 rounded-[2rem] bg-slate-900 text-slate-400 text-sm italic leading-relaxed">
-      <i data-lucide="info" class="w-5 h-5 text-amber-500 mb-3 block"></i>
+    <div class="p-6 rounded-[2rem] bg-amber-50 border border-amber-100 text-amber-900 text-sm leading-relaxed">
+      <i data-lucide="info" class="w-5 h-5 text-amber-600 mb-3 block"></i>
       DocSeva helps you track the <strong>offline</strong> renewal process. Ensure you visit authorized government portals or centers for the actual renewal.
     </div>
   </aside>
 </div>
 
-<style>
-  /* Ensuring Django form inputs get our classes */
-  input[type="text"], input[type="date"], select, textarea {
-    width: 100%;
-    padding-left: 1rem;
-    padding-right: 1rem;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
-    border: 2px solid #f1f5f9;
-    border-radius: 0.75rem;
-    outline: none;
-    transition: all 0.2s;
-    background: #f8fafc;
-  }
-  input:focus, select:focus {
-    border-color: #f59e0b;
-    background: #fff;
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.1);
-  }
-</style>
+<script nonce="{{ request.csp_nonce }}">
+  const docId = '{{ document.id }}';
+  document.querySelectorAll('.renewal-check').forEach(cb => {
+    const key = `renewal-${docId}-${cb.dataset.item}`;
+    cb.checked = localStorage.getItem(key) === '1';
+    cb.addEventListener('change', () => localStorage.setItem(key, cb.checked ? '1' : '0'));
+  });
+</script>
 {% endblock %}

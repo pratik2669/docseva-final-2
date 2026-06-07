@@ -6,7 +6,15 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import ChatMessage, Document, Notification, SubscriptionPlan, UserProfile
+from .models import (
+    ABHARecord,
+    ChatMessage,
+    Document,
+    Notification,
+    SecurityLog,
+    SubscriptionPlan,
+    UserProfile,
+)
 
 
 class AuthTests(TestCase):
@@ -27,6 +35,44 @@ class AuthTests(TestCase):
             },
         )
         self.assertContains(response, "already registered", status_code=200)
+
+    def test_registration_requires_number_in_password(self):
+        response = self.client.post(
+            reverse("registration"),
+            {
+                "username": "nonumber",
+                "first_name": "No",
+                "last_name": "Number",
+                "email": "nonumber@example.com",
+                "password1": "ComplexPass!",
+                "password2": "ComplexPass!",
+                "accept_terms": "on",
+            },
+        )
+        self.assertContains(
+            response, "Password must contain at least one number.", status_code=200
+        )
+        self.assertFalse(User.objects.filter(username="nonumber").exists())
+
+    def test_registration_requires_special_character_in_password(self):
+        response = self.client.post(
+            reverse("registration"),
+            {
+                "username": "nospecial",
+                "first_name": "No",
+                "last_name": "Special",
+                "email": "nospecial@example.com",
+                "password1": "ComplexPass123",
+                "password2": "ComplexPass123",
+                "accept_terms": "on",
+            },
+        )
+        self.assertContains(
+            response,
+            "Password must contain at least one special character.",
+            status_code=200,
+        )
+        self.assertFalse(User.objects.filter(username="nospecial").exists())
 
     def test_login_with_email(self):
         User.objects.create_user(
@@ -76,31 +122,100 @@ class PortalAdminAccessTests(TestCase):
         response = self.client.get(reverse("admin_dashboard"))
         self.assertEqual(response.status_code, 200)
 
+    def test_portal_admin_cannot_download_documents(self):
+        owner = User.objects.create_user(username="owner", password="ComplexPass123!")
+        doc = Document.objects.create(
+            user=owner,
+            title="Sensitive PDF",
+            category="id",
+            file=SimpleUploadedFile(
+                "sensitive.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        )
+        self.client.login(username="portaladmin", password="ComplexPass123!")
+        response = self.client.get(reverse("admin_document_download", args=[doc.pk]))
+        self.assertEqual(response.status_code, 302)
+
+    def test_portal_superadmin_can_download_documents(self):
+        owner = User.objects.create_user(username="owner2", password="ComplexPass123!")
+        doc = Document.objects.create(
+            user=owner,
+            title="Sensitive PDF",
+            category="id",
+            file=SimpleUploadedFile(
+                "sensitive.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        )
+        super_admin = User.objects.create_user(
+            username="superportal2", password="ComplexPass123!"
+        )
+        UserProfile.objects.create(user=super_admin, portal_role="superadmin")
+        self.client.login(username="superportal2", password="ComplexPass123!")
+        response = self.client.get(reverse("admin_document_download", args=[doc.pk]))
+        self.assertEqual(response.status_code, 200)
+
 
 class DocumentFeatureTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="u1", password="ComplexPass123!")
         self.client.login(username="u1", password="ComplexPass123!")
 
-    def test_user_can_upload_valid_pdf_with_expiry(self):
+    def test_user_confirms_extracted_document_before_save(self):
         file = SimpleUploadedFile(
             "test.pdf", b"%PDF-1.4\ncontent", content_type="application/pdf"
         )
         response = self.client.post(
             reverse("upload"),
             {
-                "title": "Test PDF",
                 "file": file,
+                "action": "extract",
+            },
+        )
+        self.assertRedirects(response, reverse("document"))
+        self.assertFalse(
+            Document.objects.filter(user=self.user, title="Test PDF").exists()
+        )
+        self.assertIn("pending_document_upload", self.client.session)
+
+        response = self.client.post(
+            reverse("upload"),
+            {
+                "action": "confirm",
+                "title": "Test PDF",
                 "category": "id",
                 "source": "Unit Test",
                 "date": "2026-01-01",
                 "expiry_date": "2026-06-01",
             },
         )
-        self.assertRedirects(response, reverse("document"))
         self.assertTrue(
             Document.objects.filter(user=self.user, title="Test PDF").exists()
         )
+        document = Document.objects.get(user=self.user, title="Test PDF")
+        self.assertRedirects(response, reverse("document_detail", args=[document.pk]))
+
+    def test_medical_documents_are_hidden_from_document_vault(self):
+        Document.objects.create(
+            user=self.user,
+            title="Medical Report",
+            category="other",
+            source="Uploaded medical document",
+            file=SimpleUploadedFile(
+                "medical.pdf", b"%PDF-1.4\ncontent", content_type="application/pdf"
+            ),
+        )
+        Document.objects.create(
+            user=self.user,
+            title="ID Card",
+            category="id",
+            source="Manual upload",
+            file=SimpleUploadedFile(
+                "id.pdf", b"%PDF-1.4\ncontent", content_type="application/pdf"
+            ),
+        )
+        response = self.client.get(reverse("document"))
+        self.assertContains(response, "ID Card")
+        self.assertNotContains(response, "Medical Report")
 
     def test_fake_pdf_rejected(self):
         bad_file = SimpleUploadedFile(
@@ -126,6 +241,110 @@ class DocumentFeatureTests(TestCase):
         response = self.client.get(reverse("document_renewal", args=[doc.pk]))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Documents usually required")
+
+
+class GovHubConfirmationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="govuser", password="ComplexPass123!"
+        )
+        self.client.login(username="govuser", password="ComplexPass123!")
+
+    def test_abha_update_requires_confirmation(self):
+        response = self.client.post(
+            reverse("gov"),
+            {"action": "abha_review", "abha_id": "12-3456-7890-1234"},
+        )
+        self.assertRedirects(response, reverse("gov"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.profile.abha_id, "")
+        self.assertIn("pending_abha_link", self.client.session)
+
+        response = self.client.post(
+            reverse("gov"),
+            {"action": "abha_confirm", "abha_id": "12-3456-7890-1234"},
+        )
+        self.assertRedirects(response, reverse("gov"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.profile.abha_id, "12-3456-7890-1234")
+        self.assertNotIn("pending_abha_link", self.client.session)
+
+    def test_medical_document_requires_confirmation_before_record_save(self):
+        file = SimpleUploadedFile(
+            "lab-report.txt",
+            b"City Lab\nBlood glucose report\nDate 2026-01-10\nHemoglobin normal",
+            content_type="text/plain",
+        )
+        response = self.client.post(
+            reverse("gov"),
+            {"action": "medical_record_review", "file": file},
+        )
+        self.assertRedirects(response, reverse("gov"))
+        self.assertFalse(ABHARecord.objects.filter(user=self.user).exists())
+        self.assertIn("pending_medical_record", self.client.session)
+
+        response = self.client.post(
+            reverse("gov"),
+            {
+                "action": "medical_record_confirm",
+                "abha_id": "",
+                "record_type": "lab",
+                "title": "Blood glucose report",
+                "provider": "City Lab",
+                "record_date": "2026-01-10",
+                "summary": "Hemoglobin normal",
+            },
+        )
+        self.assertRedirects(response, reverse("gov"))
+        record = ABHARecord.objects.get(user=self.user)
+        self.assertEqual(record.record_type, "lab")
+        self.assertEqual(record.data["title"], "Blood glucose report")
+        self.assertIn("file_path", record.data)
+        self.assertFalse(Document.objects.filter(user=self.user).exists())
+
+        download_response = self.client.get(
+            reverse("medical_record_download", args=[record.pk])
+        )
+        self.assertEqual(download_response.status_code, 200)
+        self.assertIn(
+            b"Blood glucose report", b"".join(download_response.streaming_content)
+        )
+        self.assertNotIn("pending_medical_record", self.client.session)
+
+
+class DashboardActivityTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="dashuser", password="ComplexPass123!"
+        )
+        self.client.login(username="dashuser", password="ComplexPass123!")
+
+    def test_dashboard_shows_regular_and_medical_activity(self):
+        Document.objects.create(
+            user=self.user,
+            title="Passport",
+            category="id",
+            source="Manual upload",
+            file=SimpleUploadedFile(
+                "passport.pdf", b"%PDF-1.4\ncontent", content_type="application/pdf"
+            ),
+        )
+        ABHARecord.objects.create(
+            user=self.user,
+            abha_id="12-3456-7890-1234",
+            record_type="lab",
+            data={
+                "title": "Blood test",
+                "provider": "City Lab",
+                "record_date": "2026-06-01",
+                "summary": "Normal",
+            },
+        )
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Passport")
+        self.assertContains(response, "Blood test")
+        self.assertContains(response, "16.0 B")
 
 
 class EmergencyQRTests(TestCase):
@@ -184,6 +403,29 @@ class HealthAndNotificationTests(TestCase):
         self.assertIn("notifications", response.json())
 
 
+class SecurityLogFilterTests(TestCase):
+    def test_security_log_date_filters_match_rendered_controls(self):
+        user = User.objects.create_user(
+            username="securityfilter", password="ComplexPass123!"
+        )
+        self.client.login(username="securityfilter", password="ComplexPass123!")
+        recent = SecurityLog.objects.create(
+            user=user, title="Recent Login", status="success"
+        )
+        old = SecurityLog.objects.create(user=user, title="Old Login", status="success")
+        SecurityLog.objects.filter(pk=old.pk).update(
+            timestamp=timezone.now() - timedelta(days=3)
+        )
+
+        response = self.client.get(
+            reverse("security"), {"date_from": timezone.localdate().isoformat()}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, recent.title)
+        self.assertNotContains(response, old.title)
+
+
 class DocumentSharingTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -212,6 +454,20 @@ class DocumentSharingTests(TestCase):
             reverse("public_document_download", args=[self.doc.share_token])
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_public_document_share_requires_pin_when_configured(self):
+        self.doc.set_share_pin("1234!")
+        self.doc.save(update_fields=["share_pin_hash"])
+        share_url = reverse("public_document_share", args=[self.doc.share_token])
+        response = self.client.get(share_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Enter Share PIN")
+        response = self.client.post(share_url, {"share_pin": "wrong"})
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(share_url, {"share_pin": "1234!"})
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(share_url)
+        self.assertContains(response, "Share PDF")
 
 
 class LocalQrPublicBaseUrlTests(TestCase):
@@ -249,7 +505,15 @@ class LocalQrPublicBaseUrlTests(TestCase):
 
 class PublicInformationPageTests(TestCase):
     def test_public_information_pages_render(self):
-        for name in ["about", "pricing", "contact", "faq", "resources", "privacy", "terms"]:
+        for name in [
+            "about",
+            "pricing",
+            "contact",
+            "faq",
+            "resources",
+            "privacy",
+            "terms",
+        ]:
             with self.subTest(name=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)

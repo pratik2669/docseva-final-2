@@ -96,6 +96,11 @@ urlpatterns = [
     ),
     path("settings/", views.settings_view, name="settings"),
     path("gov/", views.gov_view, name="gov"),
+    path(
+        "gov/medical-records/<int:pk>/download/",
+        views.medical_record_download_view,
+        name="medical_record_download",
+    ),
     path("gov/abha-sync/", views.abha_sync_view, name="abha_sync"),
     path(
         "gov/ayushman-eligibility/",

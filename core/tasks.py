@@ -58,10 +58,10 @@ def send_expiry_reminders(self) -> dict:
 
             name = getattr(user, "profile", None)
             display_name = name.name if name and name.name else user.username
-            subject = f"DocSeva: '{doc.name}' expires in {days} day(s)"
+            subject = f"DocSeva: '{doc.title}' expires in {days} day(s)"
             message = (
                 f"Hi {display_name},\n\n"
-                f"Your document '{doc.name}' is expiring on {doc.expiry_date}.\n"
+                f"Your document '{doc.title}' is expiring on {doc.expiry_date}.\n"
                 f"Please log in to DocSeva to renew or update it:\n"
                 f"{getattr(settings, 'PUBLIC_BASE_URL', '')}/dashboard/\n\n"
                 f"— The DocSeva Team"
@@ -79,7 +79,7 @@ def send_expiry_reminders(self) -> dict:
                 logger.info(
                     "Expiry reminder sent to %s for document '%s' (expires %s, %d days)",
                     email,
-                    doc.name,
+                    doc.title,
                     doc.expiry_date,
                     days,
                 )
@@ -88,7 +88,7 @@ def send_expiry_reminders(self) -> dict:
                 logger.error(
                     "Failed to send expiry reminder to %s for doc '%s': %s",
                     email,
-                    doc.name,
+                    doc.title,
                     exc,
                 )
 

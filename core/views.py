@@ -6,6 +6,7 @@ import logging
 import random
 from io import BytesIO
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import qrcode
 
@@ -14,7 +15,9 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
+from django.core.files import File
 from django.core.paginator import Paginator
+from django.core.files.storage import default_storage
 from django.db import models
 from django.db.models import Q, Sum
 from django.http import (
@@ -28,8 +31,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.utils.html import escape
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 try:
     from django_ratelimit.decorators import ratelimit
@@ -53,11 +57,14 @@ logger = logging.getLogger(__name__)
 
 from .forms import (
     ABHALinkForm,
-    AppointmentForm,
+    DocumentConfirmForm,
+    DocumentInitialUploadForm,
     DocumentRenewalForm,
     DocumentShareForm,
     DocumentUploadForm,
     EmergencyInfoForm,
+    GovMedicalRecordConfirmForm,
+    GovMedicalRecordUploadForm,
     ProfileImageForm,
     RegistrationForm,
     SupportTicketForm,
@@ -65,6 +72,7 @@ from .forms import (
     NewsletterForm,
     UserProfileForm,
 )
+from .services.document_extraction import extract_document_metadata
 from .services.renewal import get_renewal_info
 from .models import (
     ABHARecord,
@@ -178,6 +186,10 @@ def role_home_url(user):
     return "dashboard"
 
 
+def share_pin_session_key(document):
+    return f"share_pin_verified_{document.share_token}"
+
+
 def get_support_admin(exclude_user=None):
     qs = User.objects.filter(
         profile__portal_role__in=["admin", "superadmin"], is_active=True
@@ -189,6 +201,241 @@ def get_support_admin(exclude_user=None):
 
 def parse_bool_post(request, name):
     return request.POST.get(name) in {"on", "true", "1", "yes"}
+
+
+def is_medical_document(document):
+    return (document.source or "").strip() == "Uploaded medical document"
+
+
+def get_user_documents_queryset(user):
+    return Document.objects.filter(user=user).exclude(
+        source="Uploaded medical document"
+    )
+
+
+def format_bytes(size):
+    size = float(size or 0)
+    for unit in ["B", "KB", "MB", "GB"]:
+        if size < 1024:
+            return f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} TB"
+
+
+def build_recent_vault_activity(user):
+    activity = []
+    for document in get_user_documents_queryset(user).order_by("-created_at"):
+        activity.append(
+            {
+                "kind": "document",
+                "title": document.title,
+                "category_label": document.get_category_display(),
+                "detail_primary": document.get_size_display(),
+                "detail_secondary_label": "Source",
+                "detail_secondary": document.source or document.get_category_display(),
+                "status_label": (
+                    "Expired"
+                    if document.is_expired
+                    else "Expiring Soon" if document.is_expiring_soon else "Active"
+                ),
+                "status_class": (
+                    "bg-red-100 text-red-600"
+                    if document.is_expired
+                    else (
+                        "bg-amber-100 text-amber-700"
+                        if document.is_expiring_soon
+                        else "bg-emerald-100 text-emerald-700"
+                    )
+                ),
+                "timestamp": document.created_at,
+                "href": reverse("document_detail", args=[document.pk]),
+                "action_label": "View",
+            }
+        )
+
+    for record in ABHARecord.objects.filter(user=user).order_by("-synced_at"):
+        data = record.data if isinstance(record.data, dict) else {}
+        file_size = data.get("file_size")
+        activity.append(
+            {
+                "kind": "medical",
+                "title": data.get("title") or record.get_record_type_display(),
+                "category_label": "Medical",
+                "detail_primary": (
+                    format_bytes(file_size)
+                    if file_size is not None
+                    else "No file attached"
+                ),
+                "detail_secondary_label": "Provider",
+                "detail_secondary": (
+                    data.get("provider")
+                    or data.get("source")
+                    or record.get_record_type_display()
+                ),
+                "status_label": "Synced",
+                "status_class": "bg-emerald-100 text-emerald-700",
+                "timestamp": record.synced_at,
+                "href": reverse("medical_record_download", args=[record.pk]),
+                "action_label": "Download",
+            }
+        )
+
+    activity.sort(key=lambda item: item["timestamp"], reverse=True)
+    return activity
+
+
+def get_pending_document_upload(request):
+    return request.session.get("pending_document_upload")
+
+
+def clear_pending_document_upload(request):
+    pending = get_pending_document_upload(request)
+    if pending and pending.get("path") and default_storage.exists(pending["path"]):
+        default_storage.delete(pending["path"])
+    request.session.pop("pending_document_upload", None)
+    request.session.modified = True
+
+
+def store_pending_document_upload(request, uploaded_file, metadata):
+    clear_pending_document_upload(request)
+    suffix = Path(uploaded_file.name).suffix.lower()
+    safe_stem = Path(uploaded_file.name).stem[:80] or "document"
+    temp_name = f"pending_docs/{request.user.pk}/{timezone.now().strftime('%Y%m%d%H%M%S%f')}_{safe_stem}{suffix}"
+    uploaded_file.seek(0)
+    path = default_storage.save(temp_name, uploaded_file)
+    request.session["pending_document_upload"] = {
+        "path": path,
+        "original_name": uploaded_file.name,
+        "content_type": getattr(uploaded_file, "content_type", ""),
+        "size": uploaded_file.size,
+        "metadata": metadata,
+    }
+    request.session.modified = True
+
+
+def get_pending_document_display(request):
+    pending = get_pending_document_upload(request)
+    if not pending:
+        return []
+    metadata = pending.get("metadata", {})
+    category_labels = dict(Document.CATEGORY_CHOICES)
+    return [
+        ("Title", metadata.get("title") or "Not detected"),
+        ("Category", category_labels.get(metadata.get("category"), "Not detected")),
+        ("Source", metadata.get("source") or "Not detected"),
+        ("Document date", metadata.get("date") or "Not detected"),
+        ("Expiry date", metadata.get("expiry_date") or "Not detected"),
+    ]
+
+
+def get_pending_gov_item(request, key):
+    return request.session.get(key)
+
+
+def set_pending_gov_item(request, key, data, display):
+    request.session[key] = {"data": data, "display": display}
+    request.session.modified = True
+
+
+def clear_pending_gov_item(request, key):
+    pending = request.session.get(key)
+    data = pending.get("data", {}) if pending else {}
+    path = data.get("path")
+    if path and default_storage.exists(path):
+        default_storage.delete(path)
+    request.session.pop(key, None)
+    request.session.modified = True
+
+
+def record_type_from_document_category(category):
+    return {
+        "lab": "lab",
+        "prescription": "medication",
+        "imaging": "procedure",
+        "id": "condition",
+        "other": "condition",
+    }.get(category or "other", "condition")
+
+
+def document_category_from_record_type(record_type):
+    return {
+        "lab": "lab",
+        "medication": "prescription",
+        "procedure": "imaging",
+        "immunization": "other",
+        "allergy": "other",
+        "condition": "other",
+    }.get(record_type or "condition", "other")
+
+
+def medical_record_initial_from_metadata(metadata, profile):
+    return {
+        "abha_id": profile.abha_id,
+        "record_type": record_type_from_document_category(metadata.get("category")),
+        "title": metadata.get("title") or "Medical Record",
+        "provider": metadata.get("source") or "",
+        "record_date": metadata.get("date") or "",
+        "summary": metadata.get("extracted_text_preview")
+        or metadata.get("confidence_note")
+        or "",
+    }
+
+
+def medical_record_display(data):
+    record_type_labels = dict(ABHARecord.RECORD_TYPE_CHOICES)
+    return [
+        ("ABHA ID", data.get("abha_id") or "Not linked"),
+        (
+            "Record type",
+            record_type_labels.get(data.get("record_type"), "Medical Condition"),
+        ),
+        ("Title", data.get("title") or "-"),
+        ("Provider", data.get("provider") or "-"),
+        ("Record date", data.get("record_date") or "-"),
+        ("Summary", data.get("summary") or "-"),
+    ]
+
+
+def format_health_record(record):
+    data = record.data if isinstance(record.data, dict) else {}
+    details = [
+        ("Provider", data.get("provider") or data.get("source") or "-"),
+        ("Record date", data.get("record_date") or "-"),
+        ("ABHA ID", record.abha_id or "Not linked"),
+    ]
+    return {
+        "record": record,
+        "title": data.get("title") or record.get_record_type_display(),
+        "summary": data.get("summary") or "No summary available.",
+        "details": details,
+        "source": data.get("source") or "Gov Hub record",
+        "has_file": bool(data.get("file_path")),
+        "file_name": data.get("file_name") or "Medical document",
+        "download_label": "Download Medical Document",
+    }
+
+
+def save_medical_record_file_copy(user, pending_data):
+    pending_path = pending_data.get("path")
+    if not pending_path or not default_storage.exists(pending_path):
+        return {}
+
+    original_name = pending_data.get("original_name") or "medical-document"
+    suffix = Path(original_name).suffix.lower()
+    safe_stem = Path(original_name).stem[:80] or "medical-document"
+    stored_name = (
+        f"medical_records/{user.pk}/"
+        f"{timezone.now().strftime('%Y%m%d%H%M%S%f')}_{safe_stem}{suffix}"
+    )
+    with default_storage.open(pending_path, "rb") as pending_file:
+        file_path = default_storage.save(stored_name, File(pending_file))
+
+    return {
+        "file_path": file_path,
+        "file_name": original_name,
+        "file_content_type": pending_data.get("content_type", ""),
+        "file_size": pending_data.get("size", 0),
+    }
 
 
 def build_public_url(request, path):
@@ -302,13 +549,44 @@ def about_view(request):
 
 def pricing_view(request):
     plans = [
-        {"name": "Free", "price": "₹0", "description": "Basic document vault for personal use.", "features": ["Document vault", "Renewal reminders", "Emergency QR", "Support tickets"]},
-        {"name": "Pro", "price": "₹199/mo", "description": "For families and power users who need more storage and priority help.", "features": ["Larger storage", "Priority support", "Advanced sharing", "Family-ready workflow"]},
-        {"name": "Service Partner", "price": "Custom", "description": "For Seva Kendra style workflows and admin operations.", "features": ["Admin portal", "Security logs", "Role separation", "Deployment support"]},
+        {
+            "name": "Free",
+            "price": "₹0",
+            "description": "Basic document vault for personal use.",
+            "features": [
+                "Document vault",
+                "Renewal reminders",
+                "Emergency QR",
+                "Support tickets",
+            ],
+        },
+        {
+            "name": "Pro",
+            "price": "₹199/mo",
+            "description": "For families and power users who need more storage and priority help.",
+            "features": [
+                "Larger storage",
+                "Priority support",
+                "Advanced sharing",
+                "Family-ready workflow",
+            ],
+        },
+        {
+            "name": "Service Partner",
+            "price": "Custom",
+            "description": "For Seva Kendra style workflows and admin operations.",
+            "features": [
+                "Admin portal",
+                "Security logs",
+                "Role separation",
+                "Deployment support",
+            ],
+        },
     ]
     return render(request, "core/pricing.html", {"plans": plans})
 
 
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def contact_view(request):
     form = ContactMessageForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -320,27 +598,54 @@ def contact_view(request):
             ip_address=get_client_ip(request),
             user_agent=request.META.get("HTTP_USER_AGENT", "")[:255],
         )
-        messages.success(request, "Message received. Configure SMTP in production to send email alerts.")
+        messages.success(
+            request,
+            "Message received. Configure SMTP in production to send email alerts.",
+        )
         return redirect("contact")
     return render(request, "core/contact.html", {"form": form})
 
 
 def faq_view(request):
     faqs = [
-        ("Is DocSeva connected to government APIs?", "The included GOV Hub flows run in mock/demo mode unless GOV_API_MODE and real government integrations are configured."),
-        ("Can users share a document by QR or link?", "Yes. Sharing is token-based, can expire, and download permission is separately controlled by the owner."),
-        ("Can I deploy it on Render?", "Yes. The project includes render.yaml, Procfile, Dockerfile, PostgreSQL-ready settings, and collectstatic support."),
-        ("Do I need PostgreSQL?", "Use PostgreSQL for production. SQLite is only acceptable for local development."),
-        ("Does password reset work immediately?", "Locally it prints to console. Production needs real SMTP variables."),
+        (
+            "Is DocSeva connected to government APIs?",
+            "The included GOV Hub flows run in mock/demo mode unless GOV_API_MODE and real government integrations are configured.",
+        ),
+        (
+            "Can users share a document by QR or link?",
+            "Yes. Sharing is token-based, can expire, and download permission is separately controlled by the owner.",
+        ),
+        (
+            "Can I deploy it on Render?",
+            "Yes. The project includes render.yaml, Procfile, Dockerfile, PostgreSQL-ready settings, and collectstatic support.",
+        ),
+        (
+            "Do I need PostgreSQL?",
+            "Use PostgreSQL for production. SQLite is only acceptable for local development.",
+        ),
+        (
+            "Does password reset work immediately?",
+            "Locally it prints to console. Production needs real SMTP variables.",
+        ),
     ]
     return render(request, "core/faq.html", {"faqs": faqs})
 
 
 def resources_view(request):
     resources = [
-        {"title": "Production launch checklist", "summary": "Security, database, static files, email, monitoring, backups, and deployment tasks before going live."},
-        {"title": "Document renewal workflow", "summary": "How expiry dates, renewal notes, and reminders reduce missed deadlines."},
-        {"title": "Emergency QR setup", "summary": "How to decide what emergency information should be public after scanning."},
+        {
+            "title": "Production launch checklist",
+            "summary": "Security, database, static files, email, monitoring, backups, and deployment tasks before going live.",
+        },
+        {
+            "title": "Document renewal workflow",
+            "summary": "How expiry dates, renewal notes, and reminders reduce missed deadlines.",
+        },
+        {
+            "title": "Emergency QR setup",
+            "summary": "How to decide what emergency information should be public after scanning.",
+        },
     ]
     return render(request, "core/resources.html", {"resources": resources})
 
@@ -396,7 +701,21 @@ def registration_view(request):
         )
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, "Registration successful.")
+        if form.cleaned_data.get("password1") == user.username:
+            messages.warning(
+                request,
+                "Your password matches your username. You can keep it, but a stronger password is safer.",
+            )
         return redirect("dashboard")
+    if request.method == "POST":
+        for field_name, field_errors in form.errors.items():
+            label = (
+                form.fields[field_name].label
+                if field_name in form.fields
+                else "Registration"
+            )
+            for error in field_errors:
+                messages.error(request, f"{label}: {error}")
     return render(request, "core/registration.html", {"form": form})
 
 
@@ -455,7 +774,7 @@ def dashboard_view(request):
         return redirect("admin_dashboard")
     user = request.user
     profile = ensure_profile(user)
-    documents = Document.objects.filter(user=user)
+    documents = get_user_documents_queryset(user)
     tickets = SupportTicket.objects.filter(user=user)
     recent_logs = SecurityLog.objects.filter(user=user)[:5]
     expiring_documents = documents.filter(
@@ -467,7 +786,7 @@ def dashboard_view(request):
     context = {
         "profile": profile,
         "documents_count": documents.count(),
-        "recent_documents": documents[:5],
+        "recent_documents": build_recent_vault_activity(user),
         "tickets_count": tickets.count(),
         "open_tickets": tickets.exclude(status="closed").count(),
         "recent_tickets": tickets[:5],
@@ -488,7 +807,7 @@ def dashboard_view(request):
 def document_view(request):
     user = request.user
     ensure_profile(user)
-    documents = Document.objects.filter(user=user)
+    documents = get_user_documents_queryset(user)
     category = request.GET.get("category", "").strip()
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "").strip()
@@ -514,7 +833,12 @@ def document_view(request):
         {
             "documents_page": page_queryset(request, documents, 10),
             "documents": documents,
-            "form": DocumentUploadForm(),
+            "form": DocumentInitialUploadForm(),
+            "confirm_form": DocumentConfirmForm(
+                initial=(get_pending_document_upload(request) or {}).get("metadata", {})
+            ),
+            "pending_upload": get_pending_document_upload(request),
+            "pending_upload_display": get_pending_document_display(request),
             "category": category,
             "query": query,
             "status": status,
@@ -528,7 +852,67 @@ def document_view(request):
 def upload_view(request):
     user = request.user
     profile = ensure_profile(user)
-    form = DocumentUploadForm(request.POST, request.FILES)
+    action = request.POST.get("action", "extract")
+
+    if action == "cancel":
+        clear_pending_document_upload(request)
+        messages.success(request, "Pending upload discarded.")
+        return redirect("document")
+
+    if action == "confirm":
+        pending = get_pending_document_upload(request)
+        if not pending:
+            messages.error(
+                request, "Upload session expired. Please upload the document again."
+            )
+            return redirect("document")
+        form = DocumentConfirmForm(request.POST)
+        if not form.is_valid():
+            request.session["pending_document_upload"]["metadata"] = {
+                **pending.get("metadata", {}),
+                **request.POST.dict(),
+            }
+            request.session.modified = True
+            for field, field_errors in form.errors.items():
+                label = form.fields[field].label if field in form.fields else field
+                for error in field_errors:
+                    messages.error(request, f"{label}: {error}")
+            return redirect("document")
+
+        path = pending["path"]
+        if not default_storage.exists(path):
+            clear_pending_document_upload(request)
+            messages.error(
+                request, "Pending file could not be found. Please upload it again."
+            )
+            return redirect("document")
+
+        limit_bytes = (
+            (profile.subscription.storage_limit_mb if profile.subscription else 5120)
+            * 1024
+            * 1024
+        )
+        current_bytes = sum(doc.file_size for doc in user.documents.all())
+        if current_bytes + pending["size"] > limit_bytes:
+            messages.error(request, "Upload rejected: storage quota exceeded.")
+            return redirect("document")
+
+        document = form.save(commit=False)
+        document.user = user
+        with default_storage.open(path, "rb") as pending_file:
+            document.file.save(pending["original_name"], File(pending_file), save=False)
+        document.save()
+        clear_pending_document_upload(request)
+        create_security_log(
+            user, "Document Uploaded", f"Uploaded {document.title}", "success", request
+        )
+        create_notification(
+            user, "Document Uploaded", f"{document.title} was uploaded.", "success"
+        )
+        messages.success(request, "Document uploaded successfully.")
+        return redirect("document_detail", pk=document.pk)
+
+    form = DocumentInitialUploadForm(request.POST, request.FILES)
     if form.is_valid():
         uploaded_file = form.cleaned_data["file"]
         limit_bytes = (
@@ -540,20 +924,16 @@ def upload_view(request):
         if current_bytes + uploaded_file.size > limit_bytes:
             messages.error(request, "Upload rejected: storage quota exceeded.")
             return redirect("document")
-        document = form.save(commit=False)
-        document.user = user
-        document.save()
-        create_security_log(
-            user, "Document Uploaded", f"Uploaded {document.title}", "success", request
+        metadata = extract_document_metadata(uploaded_file)
+        store_pending_document_upload(request, uploaded_file, metadata)
+        messages.success(
+            request, "Document info extracted. Confirm the details to save it."
         )
-        create_notification(
-            user, "Document Uploaded", f"{document.title} was uploaded.", "success"
-        )
-        messages.success(request, "Document uploaded successfully.")
     else:
         for field, field_errors in form.errors.items():
+            label = form.fields[field].label if field in form.fields else field
             for error in field_errors:
-                messages.error(request, f"{field}: {error}")
+                messages.error(request, f"{label}: {error}")
     return redirect("document")
 
 
@@ -596,6 +976,10 @@ def document_share_view(request, pk):
             else False
         )
         document.share_message = form.cleaned_data.get("share_message", "")
+        if not document.share_enabled or form.cleaned_data.get("clear_share_pin"):
+            document.share_pin_hash = ""
+        elif form.cleaned_data.get("share_pin"):
+            document.set_share_pin(form.cleaned_data["share_pin"])
         days = int(form.cleaned_data.get("share_expires_days") or 30)
         document.share_expires_at = (
             None if days == 0 else timezone.now() + timedelta(days=days)
@@ -606,6 +990,7 @@ def document_share_view(request, pk):
                 "share_enabled",
                 "share_download_enabled",
                 "share_message",
+                "share_pin_hash",
                 "share_expires_at",
             ]
         )
@@ -771,6 +1156,26 @@ def profile_view(request):
                 messages.success(request, "Profile updated.")
                 return redirect("profile")
     emergency_url = build_public_url(request, profile.emergency_public_path())
+    profile_fields = [
+        request.user.first_name,
+        request.user.last_name,
+        profile.email or request.user.email,
+        profile.phone,
+        profile.emergency_contact,
+        profile.abha_id,
+        profile.location,
+        profile.bio,
+    ]
+    emergency_fields = [
+        profile.blood_group,
+        profile.allergies,
+        profile.chronic_conditions,
+        profile.current_medications,
+        profile.primary_doctor,
+        profile.emergency_contact,
+    ]
+    profile_completed = sum(1 for value in profile_fields if value)
+    emergency_completed = sum(1 for value in emergency_fields if value)
     return render(
         request,
         "core/user_profile.html",
@@ -780,6 +1185,12 @@ def profile_view(request):
             "image_form": image_form,
             "emergency_form": emergency_form,
             "emergency_url": emergency_url,
+            "profile_completion": round(profile_completed / len(profile_fields) * 100),
+            "emergency_completion": round(
+                emergency_completed / len(emergency_fields) * 100
+            ),
+            "profile_missing_count": len(profile_fields) - profile_completed,
+            "emergency_missing_count": len(emergency_fields) - emergency_completed,
         },
     )
 
@@ -829,39 +1240,146 @@ def gov_view(request):
     user = request.user
     profile = ensure_profile(user)
     abha_form = ABHALinkForm()
-    appointment_form = AppointmentForm()
+    medical_record_upload_form = GovMedicalRecordUploadForm()
+    pending_abha = get_pending_gov_item(request, "pending_abha_link")
+    pending_medical_record = get_pending_gov_item(request, "pending_medical_record")
+    abha_records_qs = ABHARecord.objects.filter(user=user)
+    abha_records = list(abha_records_qs[:10])
+    last_sync = abha_records_qs.first()
+    pending_abha_form = ABHALinkForm(initial=(pending_abha or {}).get("data", {}))
+    pending_medical_record_form = GovMedicalRecordConfirmForm(
+        initial=(pending_medical_record or {}).get("data", {})
+    )
 
-    if request.method == "POST" and "abha_id" in request.POST:
+    if request.method == "POST" and request.POST.get("action") == "abha_cancel":
+        clear_pending_gov_item(request, "pending_abha_link")
+        messages.success(request, "Pending ABHA update discarded.")
+        return redirect("gov")
+
+    if (
+        request.method == "POST"
+        and request.POST.get("action") == "medical_record_cancel"
+    ):
+        clear_pending_gov_item(request, "pending_medical_record")
+        messages.success(request, "Pending medical record discarded.")
+        return redirect("gov")
+
+    if request.method == "POST" and request.POST.get("action") == "abha_review":
+        abha_form = ABHALinkForm(request.POST)
+        if abha_form.is_valid():
+            abha_id = abha_form.cleaned_data["abha_id"]
+            set_pending_gov_item(
+                request,
+                "pending_abha_link",
+                {"abha_id": abha_id},
+                [("ABHA ID", abha_id), ("Mode", "Demo link update")],
+            )
+            messages.success(request, "ABHA details extracted. Confirm before saving.")
+            return redirect("gov")
+
+    elif request.method == "POST" and request.POST.get("action") == "abha_confirm":
         abha_form = ABHALinkForm(request.POST)
         if abha_form.is_valid():
             profile.abha_id = abha_form.cleaned_data["abha_id"]
             profile.save(update_fields=["abha_id"])
+            clear_pending_gov_item(request, "pending_abha_link")
             create_notification(user, "ABHA Linked", "ABHA ID saved.", "success")
             create_security_log(
                 user, "ABHA ID Saved", "User saved ABHA ID.", "success", request
             )
             messages.success(request, "ABHA ID saved.")
             return redirect("gov")
-    elif request.method == "POST" and "doctor_name" in request.POST:
-        appointment_form = AppointmentForm(request.POST)
-        if appointment_form.is_valid():
-            appointment = appointment_form.save(commit=False)
-            appointment.user = user
-            appointment.save()
+        pending_abha_form = abha_form
+
+    elif (
+        request.method == "POST"
+        and request.POST.get("action") == "medical_record_review"
+    ):
+        medical_record_upload_form = GovMedicalRecordUploadForm(
+            request.POST, request.FILES
+        )
+        if medical_record_upload_form.is_valid():
+            uploaded_file = medical_record_upload_form.cleaned_data["file"]
+            metadata = extract_document_metadata(uploaded_file)
+            initial = medical_record_initial_from_metadata(metadata, profile)
+            clear_pending_gov_item(request, "pending_medical_record")
+            suffix = Path(uploaded_file.name).suffix.lower()
+            safe_stem = Path(uploaded_file.name).stem[:80] or "medical-record"
+            temp_name = f"pending_gov_docs/{user.pk}/{timezone.now().strftime('%Y%m%d%H%M%S%f')}_{safe_stem}{suffix}"
+            uploaded_file.seek(0)
+            pending_path = default_storage.save(temp_name, uploaded_file)
+            set_pending_gov_item(
+                request,
+                "pending_medical_record",
+                {
+                    **initial,
+                    "path": pending_path,
+                    "original_name": uploaded_file.name,
+                    "content_type": getattr(uploaded_file, "content_type", ""),
+                    "size": uploaded_file.size,
+                    "extraction_note": metadata.get("confidence_note", ""),
+                    "extracted_text_preview": metadata.get(
+                        "extracted_text_preview", ""
+                    ),
+                },
+                medical_record_display(initial),
+            )
+            messages.success(
+                request,
+                "Medical document information extracted. Confirm before saving.",
+            )
+            return redirect("gov")
+
+    elif (
+        request.method == "POST"
+        and request.POST.get("action") == "medical_record_confirm"
+    ):
+        pending_medical_record_form = GovMedicalRecordConfirmForm(request.POST)
+        if pending_medical_record_form.is_valid():
+            pending = get_pending_gov_item(request, "pending_medical_record")
+            if not pending:
+                messages.error(
+                    request,
+                    "Upload session expired. Please upload the medical document again.",
+                )
+                return redirect("gov")
+            cleaned = pending_medical_record_form.cleaned_data
+            abha_id = cleaned.get("abha_id") or profile.abha_id or "not-linked"
+            pending_data = pending.get("data", {})
+            file_info = save_medical_record_file_copy(user, pending_data)
+            record = ABHARecord.objects.create(
+                user=user,
+                abha_id=abha_id,
+                record_type=cleaned["record_type"],
+                data={
+                    "source": "Uploaded medical document",
+                    "title": cleaned["title"],
+                    "provider": cleaned.get("provider", ""),
+                    "record_date": (
+                        cleaned["record_date"].isoformat()
+                        if cleaned.get("record_date")
+                        else ""
+                    ),
+                    "summary": cleaned.get("summary", ""),
+                    **file_info,
+                    "demo": settings.GOV_API_MODE == "mock",
+                },
+            )
+            clear_pending_gov_item(request, "pending_medical_record")
             create_notification(
                 user,
-                "Appointment Booked",
-                f"Appointment with {appointment.doctor_name} created.",
+                "Medical Record Saved",
+                f"{cleaned['title']} was saved to Gov Hub records.",
                 "success",
             )
             create_security_log(
                 user,
-                "Appointment Booked",
-                f"Appointment with {appointment.doctor_name} created.",
+                "Medical Record Extracted",
+                f"Saved extracted medical record #{record.pk}.",
                 "success",
                 request,
             )
-            messages.success(request, "Appointment booked.")
+            messages.success(request, "Medical record saved.")
             return redirect("gov")
 
     return render(
@@ -870,14 +1388,43 @@ def gov_view(request):
         {
             "profile": profile,
             "abha_form": abha_form,
-            "appointment_form": appointment_form,
-            "appointments": Appointment.objects.filter(user=user).order_by("-datetime")[
-                :10
-            ],
-            "abha_records": ABHARecord.objects.filter(user=user)[:10],
+            "medical_record_upload_form": medical_record_upload_form,
+            "pending_abha": get_pending_gov_item(request, "pending_abha_link"),
+            "pending_abha_form": pending_abha_form,
+            "pending_medical_record": get_pending_gov_item(
+                request, "pending_medical_record"
+            ),
+            "pending_medical_record_form": pending_medical_record_form,
+            "abha_records": [format_health_record(record) for record in abha_records],
+            "records_count": abha_records_qs.count(),
+            "last_sync": last_sync,
             "gov_api_mode": settings.GOV_API_MODE,
         },
     )
+
+
+@login_required
+def medical_record_download_view(request, pk):
+    record = get_object_or_404(ABHARecord, pk=pk, user=request.user)
+    data = record.data if isinstance(record.data, dict) else {}
+    file_path = data.get("file_path")
+    if not file_path or not default_storage.exists(file_path):
+        raise Http404("Original medical document file not found.")
+
+    create_security_log(
+        request.user,
+        "Medical Record Downloaded",
+        f"Downloaded {data.get('title') or record.get_record_type_display()}.",
+        "success",
+        request,
+    )
+    response = FileResponse(
+        default_storage.open(file_path, "rb"),
+        as_attachment=True,
+        filename=data.get("file_name") or Path(file_path).name,
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @login_required
@@ -1051,8 +1598,18 @@ def chat_poll_view(request):
 def security_view(request):
     logs_qs = SecurityLog.objects.filter(user=request.user)
     status_filter = request.GET.get("status", "").strip()
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
     if status_filter:
         logs_qs = logs_qs.filter(status=status_filter)
+    parsed_date_from = parse_date(date_from) if date_from else None
+    parsed_date_to = parse_date(date_to) if date_to else None
+    if parsed_date_from:
+        logs_qs = logs_qs.filter(timestamp__date__gte=parsed_date_from)
+    if parsed_date_to:
+        logs_qs = logs_qs.filter(timestamp__date__lte=parsed_date_to)
+    filter_params = request.GET.copy()
+    filter_params.pop("page", None)
     return render(
         request,
         "core/security_log.html",
@@ -1060,6 +1617,9 @@ def security_view(request):
             "logs_page": page_queryset(request, logs_qs, 20),
             "logs": logs_qs[:100],
             "status_filter": status_filter,
+            "date_from": date_from,
+            "date_to": date_to,
+            "filter_query": filter_params.urlencode(),
             "total_logs": SecurityLog.objects.filter(user=request.user).count(),
             "success_logs": SecurityLog.objects.filter(
                 user=request.user, status="success"
@@ -1295,7 +1855,7 @@ def admin_document_list_view(request):
     )
 
 
-@admin_required
+@superadmin_required
 def admin_document_download_view(request, pk):
     document = get_object_or_404(Document, pk=pk)
     if not document.file:
@@ -1316,7 +1876,7 @@ def admin_document_download_view(request, pk):
     return response
 
 
-@admin_required
+@superadmin_required
 @require_POST
 def admin_document_delete_view(request, pk):
     document = get_object_or_404(Document, pk=pk)
@@ -1494,13 +2054,31 @@ def search_view(request):
     )
 
 
-@ratelimit(key="ip", rate="120/h", method="GET", block=True)
+@ratelimit(key="ip", rate="120/h", method=["GET", "POST"], block=True)
+@require_http_methods(["GET", "POST"])
 def public_document_share_view(request, token):
     document = get_object_or_404(
         Document.objects.select_related("user", "user__profile"), share_token=token
     )
     if not document.public_share_is_active:
         raise Http404("This document share link is inactive or expired.")
+
+    session_key = share_pin_session_key(document)
+    if document.share_pin_required and not request.session.get(session_key):
+        pin_error = ""
+        if request.method == "POST":
+            if document.check_share_pin(request.POST.get("share_pin", "")):
+                request.session[session_key] = True
+                request.session.modified = True
+                return redirect("public_document_share", token=document.share_token)
+            pin_error = "Invalid share PIN."
+        return render(
+            request,
+            "core/document_public_share.html",
+            {"document": document, "pin_required": True, "pin_error": pin_error},
+            status=403 if pin_error else 200,
+        )
+
     Document.objects.filter(pk=document.pk).update(
         share_views=models.F("share_views") + 1
     )
@@ -1520,6 +2098,10 @@ def public_document_download_view(request, token):
     document = get_object_or_404(Document, share_token=token)
     if not document.public_share_is_active or not document.share_download_enabled:
         raise Http404("Download is not available for this share link.")
+    if document.share_pin_required and not request.session.get(
+        share_pin_session_key(document)
+    ):
+        raise Http404("Download is not available until the share PIN is verified.")
     create_security_log(
         document.user,
         "Document Shared Download",

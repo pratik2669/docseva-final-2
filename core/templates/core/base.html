@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="en" class="scroll-smooth" data-theme="light">
+<html lang="en" class="scroll-smooth">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,10 +16,10 @@
   <link rel="apple-touch-icon" href="{% static 'core/img/logo.svg' %}">
   <link rel="manifest" href="{% url 'site_manifest' %}">
   <title>{% block title %}DocSeva | Secure Document Vault{% endblock %}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="{% static 'core/css/app.css' %}">
-  <script type="application/ld+json">
+  <script nonce="{{ request.csp_nonce }}" src="https://cdn.tailwindcss.com"></script>
+  <script nonce="{{ request.csp_nonce }}" src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="{% static 'core/css/app.css' %}?v=1.1.0">
+  <script nonce="{{ request.csp_nonce }}" type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -35,7 +35,7 @@
   </script>
   {% block structured_data %}{% endblock %}
 </head>
-<body class="min-h-screen text-slate-900 selection:bg-blue-100 selection:text-blue-700">
+<body class="min-h-screen flex flex-col text-slate-900 selection:bg-blue-100 selection:text-blue-700">
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none page-glow">
     <div class="absolute -top-[10%] -left-[10%] w-[40%] h-[40%] rounded-full bg-blue-200/30 blur-[120px]"></div>
@@ -44,7 +44,7 @@
   </div>
 
   <header class="sticky top-0 z-50 transition-all duration-300" id="main-header">
-    <div class="max-w-7xl mx-auto px-4 py-3">
+    <div class="max-w-[1600px] mx-auto px-4 py-3">
       <nav class="glass-3d px-6 py-2 flex items-center justify-between gap-4" aria-label="Primary navigation">
         <a href="{% url 'landing' %}" class="flex items-center gap-2 group" aria-label="DocSeva home">
           <img src="{% static 'core/img/logo.svg' %}" alt="" class="h-10 w-10 rounded-xl shadow-lg shadow-blue-200 group-hover:scale-110 transition-transform">
@@ -55,11 +55,10 @@
           {% if user.is_authenticated %}
             <a href="{% url 'dashboard' %}" class="nav-pill {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
             <a href="{% url 'document' %}" class="nav-pill {% if request.resolver_match.url_name == 'document' %}active{% endif %}">Documents</a>
-            <a href="{% url 'gov' %}" class="nav-pill {% if request.resolver_match.url_name == 'gov' %}active{% endif %}">Gov Hub</a>
+            <a href="{% url 'gov' %}" class="nav-pill {% if request.resolver_match.url_name == 'gov' %}active{% endif %}">Medical</a>
             <a href="{% url 'support' %}" class="nav-pill {% if request.resolver_match.url_name == 'support' %}active{% endif %}">Support</a>
             <a href="{% url 'security' %}" class="nav-pill {% if request.resolver_match.url_name == 'security' %}active{% endif %}">Security</a>
             <div class="h-6 w-px bg-slate-200 mx-2"></div>
-            <button id="theme-toggle" type="button" class="p-2 rounded-xl hover:bg-slate-100 transition-colors" aria-label="Toggle dark mode"><i data-lucide="moon" class="w-5 h-5"></i></button>
             <button id="notifications-button" type="button" aria-label="Open notifications" aria-expanded="false" class="relative p-2 rounded-xl hover:bg-slate-100 transition-colors group">
               <i data-lucide="bell" class="w-5 h-5 text-slate-600 group-hover:text-blue-600"></i>
               {% if unread_notifications %}<span class="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>{% endif %}
@@ -71,7 +70,7 @@
                   {% if profile.image %}<img src="{{ profile.image.url }}" class="w-full h-full object-cover" alt="{{ user.username }}">{% else %}{{ user.username|slice:":1"|upper }}{% endif %}
                 </div>
               </button>
-              <div class="absolute right-0 mt-2 w-48 glass-3d p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform origin-top-right group-hover:translate-y-0 translate-y-2 z-[60]">
+              <div class="profile-menu absolute right-0 mt-2 w-48 glass-3d p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform origin-top-right group-hover:translate-y-0 translate-y-2 z-[60]">
                 {% if is_portal_admin %}<a href="{% url 'admin_dashboard' %}" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-blue-50 text-blue-700 text-sm font-bold"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> Admin Portal</a>{% endif %}
                 <a href="{% url 'profile' %}" class="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-700 text-sm font-semibold"><i data-lucide="user" class="w-4 h-4"></i> Profile</a>
                 <hr class="my-1 border-slate-100">
@@ -84,7 +83,6 @@
             <a href="{% url 'faq' %}" class="nav-pill {% if request.resolver_match.url_name == 'faq' %}active{% endif %}">FAQ</a>
             <a href="{% url 'resources' %}" class="nav-pill {% if request.resolver_match.url_name == 'resources' %}active{% endif %}">Resources</a>
             <a href="{% url 'contact' %}" class="nav-pill {% if request.resolver_match.url_name == 'contact' %}active{% endif %}">Contact</a>
-            <button id="theme-toggle" type="button" class="p-2 rounded-xl hover:bg-slate-100 transition-colors" aria-label="Toggle dark mode"><i data-lucide="moon" class="w-5 h-5"></i></button>
             <a href="{% url 'login' %}" class="nav-pill">Login</a>
             <a href="{% url 'registration' %}" class="btn-modern btn-primary text-sm ml-2">Get Started</a>
           {% endif %}
@@ -99,7 +97,7 @@
         <div id="notifications-panel" class="hidden absolute right-4 top-20 w-80 max-w-[calc(100vw-2rem)] glass-3d p-4 z-50 animate-slide-up">
           <div class="flex items-center justify-between mb-4">
             <h3 class="font-bold">Notifications</h3>
-            <button type="button" onclick="markAllRead()" class="text-xs text-blue-600 font-bold hover:underline">Mark all read</button>
+            <button type="button" data-mark-all-read class="text-xs text-blue-600 font-bold hover:underline">Mark all read</button>
           </div>
           <div id="notifications-list" class="space-y-3 max-h-96 overflow-y-auto pr-1">
             <div class="skeleton h-16 rounded-xl"></div>
@@ -112,12 +110,11 @@
         {% if user.is_authenticated %}
           <a href="{% url 'dashboard' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Dashboard</a>
           <a href="{% url 'document' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Documents</a>
-          <a href="{% url 'gov' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Gov Hub</a>
+          <a href="{% url 'gov' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Medical</a>
           <a href="{% url 'support' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Support</a>
           <a href="{% url 'security' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Security</a>
           <a href="{% url 'profile' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Profile</a>
           {% if is_portal_admin %}<a href="{% url 'admin_dashboard' %}" class="block px-4 py-3 rounded-xl font-bold bg-slate-900 text-white">Admin Portal</a>{% endif %}
-          <button id="theme-toggle-mobile" type="button" class="w-full text-left px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Toggle dark mode</button>
           <hr class="my-2 border-slate-100">
           <form action="{% url 'logout' %}" method="post" class="m-0">{% csrf_token %}<button type="submit" class="w-full text-left block px-4 py-3 rounded-xl font-bold text-red-600 hover:bg-red-50">Logout</button></form>
         {% else %}
@@ -126,7 +123,6 @@
           <a href="{% url 'faq' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">FAQ</a>
           <a href="{% url 'resources' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Resources</a>
           <a href="{% url 'contact' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Contact</a>
-          <button id="theme-toggle-mobile" type="button" class="w-full text-left px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Toggle dark mode</button>
           <a href="{% url 'login' %}" class="block px-4 py-3 rounded-xl font-bold hover:bg-blue-50">Login</a>
           <a href="{% url 'registration' %}" class="block px-4 py-3 rounded-xl font-bold bg-blue-600 text-white text-center">Create Account</a>
         {% endif %}
@@ -134,16 +130,16 @@
     </div>
   </header>
 
-  <main id="main-content" class="max-w-7xl mx-auto px-4 py-8">
+  <main id="main-content" class="flex-1 max-w-[1600px] mx-auto px-4 py-8 pb-16 w-full">
     {% if messages %}
       <div class="fixed bottom-6 right-6 z-[100] space-y-3 max-w-md w-full px-4">
         {% for message in messages %}
-          <div class="animate-slide-up glass-3d border-l-4 flex items-start gap-3 p-4 shadow-2xl {% if message.tags == 'error' %}border-red-500{% elif message.tags == 'success' %}border-emerald-500{% else %}border-blue-500{% endif %}">
-            <div class="shrink-0 p-1 rounded-lg {% if message.tags == 'error' %}bg-red-50 text-red-600{% elif message.tags == 'success' %}bg-emerald-50 text-emerald-600{% else %}bg-blue-50 text-blue-600{% endif %}">
-              {% if message.tags == 'error' %}<i data-lucide="alert-circle" class="w-5 h-5"></i>{% elif message.tags == 'success' %}<i data-lucide="check-circle" class="w-5 h-5"></i>{% else %}<i data-lucide="info" class="w-5 h-5"></i>{% endif %}
+          <div class="animate-slide-up glass-3d border-l-4 flex items-start gap-3 p-4 shadow-2xl {% if message.tags == 'error' %}border-red-500{% elif message.tags == 'success' %}border-emerald-500{% elif message.tags == 'warning' %}border-amber-500{% else %}border-blue-500{% endif %}">
+            <div class="shrink-0 p-1 rounded-lg {% if message.tags == 'error' %}bg-red-50 text-red-600{% elif message.tags == 'success' %}bg-emerald-50 text-emerald-600{% elif message.tags == 'warning' %}bg-amber-50 text-amber-600{% else %}bg-blue-50 text-blue-600{% endif %}">
+              {% if message.tags == 'error' %}<i data-lucide="alert-circle" class="w-5 h-5"></i>{% elif message.tags == 'success' %}<i data-lucide="check-circle" class="w-5 h-5"></i>{% elif message.tags == 'warning' %}<i data-lucide="alert-triangle" class="w-5 h-5"></i>{% else %}<i data-lucide="info" class="w-5 h-5"></i>{% endif %}
             </div>
             <div class="flex-1"><p class="text-sm font-bold text-slate-800">{{ message }}</p></div>
-            <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 transition-colors" aria-label="Dismiss message"><i data-lucide="x" class="w-4 h-4"></i></button>
+            <button type="button" data-dismiss-parent class="text-slate-400 hover:text-slate-600 transition-colors" aria-label="Dismiss message"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
         {% endfor %}
       </div>
@@ -165,8 +161,8 @@
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="mt-20 border-t border-slate-200 bg-white/50 backdrop-blur-sm">
-    <div class="max-w-7xl mx-auto px-4 py-12">
+  <footer class="mt-auto border-t border-slate-200 bg-white/50 backdrop-blur-sm">
+    <div class="max-w-[1600px] mx-auto px-4 py-12">
       <div class="grid lg:grid-cols-5 gap-8">
         <div class="lg:col-span-2">
           <a href="{% url 'landing' %}" class="flex items-center gap-2 mb-4">
@@ -175,9 +171,15 @@
           </a>
           <p class="text-slate-500 max-w-sm mb-5">DocSeva keeps your vital documents private and organized. It supports renewals, secure sharing, emergency QR, and role-separated operations.</p>
           <div class="flex gap-3 text-slate-500">
-            <a href="https://github.com/" rel="noopener noreferrer" target="_blank" aria-label="GitHub" class="social-link"><i data-lucide="github" class="w-5 h-5"></i></a>
-            <a href="https://www.linkedin.com/" rel="noopener noreferrer" target="_blank" aria-label="LinkedIn" class="social-link"><i data-lucide="linkedin" class="w-5 h-5"></i></a>
-            <a href="https://x.com/" rel="noopener noreferrer" target="_blank" aria-label="X" class="social-link"><i data-lucide="twitter" class="w-5 h-5"></i></a>
+            <a href="https://github.com/" rel="noopener noreferrer" target="_blank" aria-label="GitHub" class="social-link">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.93.58.1.79-.25.79-.56v-2.16c-3.2.69-3.87-1.37-3.87-1.37-.53-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.68 1.24 3.34.95.1-.74.4-1.24.73-1.53-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.47.11-3.05 0 0 .96-.31 3.16 1.18A10.9 10.9 0 0 1 12 6.02c.98 0 1.95.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.63 1.58.24 2.76.12 3.05.74.8 1.18 1.83 1.18 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.18c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+            </a>
+            <a href="https://www.linkedin.com/" rel="noopener noreferrer" target="_blank" aria-label="LinkedIn" class="social-link">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.86 0-2.14 1.45-2.14 2.94v5.67H9.34V8.99h3.41v1.57h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.32 7.42a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12Zm1.78 13.03H3.54V8.99H7.1v11.46ZM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.72V1.72C24 .77 23.2 0 22.22 0Z"/></svg>
+            </a>
+            <a href="https://x.com/" rel="noopener noreferrer" target="_blank" aria-label="X" class="social-link">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.24 2H21.5l-7.13 8.15L22.75 22h-6.56l-5.13-6.71L5.18 22H1.92l7.63-8.72L1.5 2h6.72l4.64 6.14L18.24 2Zm-1.14 17.91h1.8L7.24 3.99H5.3L17.1 19.91Z"/></svg>
+            </a>
           </div>
         </div>
         <div>
@@ -233,21 +235,8 @@
     </div>
   </div>
 
-  <script>
-    const root = document.documentElement;
-    const savedTheme = localStorage.getItem('docseva-theme');
-    if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-      root.dataset.theme = 'dark';
-    }
-
+  <script nonce="{{ request.csp_nonce }}">
     function refreshIcons() { if (window.lucide) lucide.createIcons(); }
-    function toggleTheme() {
-      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('docseva-theme', root.dataset.theme);
-      refreshIcons();
-    }
-    document.getElementById('theme-toggle')?.addEventListener('click', toggleTheme);
-    document.getElementById('theme-toggle-mobile')?.addEventListener('click', toggleTheme);
     refreshIcons();
 
     function getCookie(name) {
@@ -328,6 +317,9 @@
         if (badge) badge.remove();
       }
     }
+    document.querySelectorAll('[data-mark-all-read]').forEach((button) => {
+      button.addEventListener('click', markAllRead);
+    });
 
     function copyText(value) {
       if (!navigator.clipboard) { window.prompt('Copy this link:', value); return; }
@@ -335,6 +327,56 @@
         document.dispatchEvent(new CustomEvent('docseva:toast', { detail: { message: 'Copied to clipboard' } }));
       }).catch(() => window.prompt('Copy this link:', value));
     }
+    document.querySelectorAll('[data-copy-text]').forEach((button) => {
+      button.addEventListener('click', () => copyText(button.dataset.copyText || ''));
+    });
+
+    document.querySelectorAll('[data-dismiss-parent]').forEach((button) => {
+      button.addEventListener('click', () => button.parentElement?.remove());
+    });
+
+    document.querySelectorAll('[data-confirm]').forEach((control) => {
+      control.addEventListener('click', (event) => {
+        if (!window.confirm(control.dataset.confirm || 'Are you sure?')) {
+          event.preventDefault();
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-click-target]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const target = document.querySelector(button.dataset.clickTarget);
+        if (target) target.click();
+      });
+    });
+
+    document.querySelectorAll('[data-submit-on-change]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const form = input.closest('form');
+        if (form) form.submit();
+      });
+    });
+
+    document.querySelectorAll('[data-hide-target]').forEach((button) => {
+      button.addEventListener('click', () => {
+        document.querySelector(button.dataset.hideTarget)?.classList.add('hidden');
+      });
+    });
+
+    document.querySelectorAll('[data-print-page]').forEach((button) => {
+      button.addEventListener('click', () => window.print());
+    });
+
+    document.querySelectorAll('[data-download-qr]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const img = document.querySelector('img[alt="Emergency QR code"]');
+        if (!img) return;
+        const link = document.createElement('a');
+        link.href = img.src;
+        link.download = 'docseva-emergency-qr.png';
+        link.click();
+      });
+    });
 
     document.addEventListener('docseva:toast', (event) => {
       const message = event.detail?.message || 'Done';
@@ -343,6 +385,16 @@
       toast.textContent = message;
       document.body.appendChild(toast);
       setTimeout(() => toast.remove(), 2200);
+    });
+
+    /* Auto-dismiss flash messages after 5 seconds */
+    document.querySelectorAll('#main-content > .fixed .glass-3d').forEach((msg, i) => {
+      setTimeout(() => {
+        msg.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+        msg.style.opacity = '0';
+        msg.style.transform = 'translateY(20px)';
+        setTimeout(() => msg.remove(), 500);
+      }, 5000 + i * 800);
     });
 
     const cookieBox = document.getElementById('cookie-consent');
@@ -369,6 +421,107 @@
     document.addEventListener('click', (event) => {
       if (notifyBtn && notifyPanel && !notifyPanel.classList.contains('hidden') && !notifyBtn.contains(event.target) && !notifyPanel.contains(event.target)) {
         notifyPanel.classList.add('hidden'); setExpanded(notifyBtn, false);
+      }
+    });
+
+    /* Custom Select Dropdown Initializer */
+    function initCustomSelects() {
+      document.querySelectorAll('select:not(.custom-select-ignore)').forEach((select) => {
+        if (select.closest('.custom-select-container')) return;
+
+        const container = document.createElement('div');
+        container.className = 'custom-select-container';
+        
+        select.parentNode.insertBefore(container, select);
+        container.appendChild(select);
+        select.style.display = 'none';
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'custom-select-trigger';
+        
+        const triggerText = document.createElement('span');
+        const selectedOption = select.options[select.selectedIndex];
+        triggerText.textContent = selectedOption ? selectedOption.textContent : 'Select option';
+        trigger.appendChild(triggerText);
+
+        const icon = document.createElement('i');
+        icon.setAttribute('data-lucide', 'chevron-down');
+        icon.className = 'w-4 h-4 text-slate-400';
+        trigger.appendChild(icon);
+        container.appendChild(trigger);
+
+        const options = document.createElement('div');
+        options.className = 'custom-select-options';
+        const optionsWrapper = document.createElement('div');
+        optionsWrapper.className = 'py-1';
+        options.appendChild(optionsWrapper);
+
+        Array.from(select.options).forEach((opt) => {
+          const option = document.createElement('div');
+          option.className = 'custom-select-option';
+          if (opt.selected) option.classList.add('selected');
+          option.textContent = opt.textContent;
+          option.setAttribute('data-value', opt.value);
+
+          option.addEventListener('click', (e) => {
+            e.stopPropagation();
+            select.value = opt.value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            triggerText.textContent = opt.textContent;
+
+            optionsWrapper.querySelectorAll('.custom-select-option').forEach((el) => {
+              el.classList.remove('selected');
+            });
+            option.classList.add('selected');
+            container.classList.remove('open');
+          });
+          optionsWrapper.appendChild(option);
+        });
+
+        container.appendChild(options);
+
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = container.classList.contains('open');
+          document.querySelectorAll('.custom-select-container.open').forEach((el) => {
+            if (el !== container) el.classList.remove('open');
+          });
+          container.classList.toggle('open', !isOpen);
+        });
+
+        document.addEventListener('click', () => {
+          container.classList.remove('open');
+        });
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+    document.addEventListener('DOMContentLoaded', initCustomSelects);
+    initCustomSelects();
+
+    function annotateResponsiveTables() {
+      document.querySelectorAll('.modern-table').forEach((table) => {
+        const labels = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+        table.querySelectorAll('tbody tr').forEach((row) => {
+          Array.from(row.children).forEach((cell, index) => {
+            if (!cell.hasAttribute('data-label') && labels[index]) {
+              cell.setAttribute('data-label', labels[index]);
+            }
+          });
+        });
+      });
+    }
+    document.addEventListener('DOMContentLoaded', annotateResponsiveTables);
+    annotateResponsiveTables();
+
+    /* ── Global: remove animate-slide-up after it finishes so CSS hover
+       transitions work smoothly on every page (no transform lock from
+       animation-fill-mode). ── */
+    document.addEventListener('animationend', (e) => {
+      if (e.animationName === 'slideUp') {
+        e.target.classList.remove('animate-slide-up');
+        e.target.style.opacity = '1';
+        e.target.style.transform = '';
       }
     });
   </script>

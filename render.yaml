@@ -1,20 +1,22 @@
 # DocSeva – Render.com deployment blueprint
 # https://render.com/docs/blueprint-spec
 #
-# BEFORE FIRST DEPLOY — set these in Render Dashboard > Environment:
-#   - ALLOWED_HOSTS         e.g. docseva.onrender.com
-#   - CSRF_TRUSTED_ORIGINS  e.g. https://docseva.onrender.com
-#   - PUBLIC_BASE_URL       e.g. https://docseva.onrender.com
-#   - EMAIL_HOST / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD
-#   - GOV_API_MODE          set to "live" when ready (default: mock)
+# Free/demo deployment for GitHub user: pratik2669
 #
-# NOTE: Change plan: free → starter/standard when you're ready to upgrade.
+# BEFORE FIRST DEPLOY:
+#   - Create a Cloudflare R2 bucket and add the AWS_* values below in Render.
+#   - Create Brevo SMTP credentials and add EMAIL_HOST_USER/PASSWORD in Render.
+#   - Keep GOV_API_MODE="mock" until approved live integrations are ready.
+#
+# NOTE:
+#   - Render Free Postgres is temporary/limited. Upgrade before real users.
+#   - This blueprint intentionally omits Redis/Celery to keep the demo free.
 
 services:
 
   # ── Web Service (Django + Gunicorn via Docker) ─────────────────────────────
   - type: web
-    name: docseva
+    name: docseva-pratik2669
     env: docker
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -26,23 +28,15 @@ services:
         value: "False"
       - key: SECRET_KEY
         generateValue: true
-      # ⚠️ REQUIRED: Set in Render Dashboard before deploying
       - key: ALLOWED_HOSTS
-        value: "docseva.onrender.com"   # Update if you use a custom domain
-      # ⚠️ REQUIRED: Must include https:// prefix
+        value: "docseva-pratik2669.onrender.com"
       - key: CSRF_TRUSTED_ORIGINS
-        value: "https://docseva.onrender.com"  # Update if custom domain
-      # ⚠️ REQUIRED for QR codes and share links to work
+        value: "https://docseva-pratik2669.onrender.com"
       - key: PUBLIC_BASE_URL
-        value: "https://docseva.onrender.com"  # Update if custom domain
+        value: "https://docseva-pratik2669.onrender.com"
       - key: DATABASE_URL
         fromDatabase:
           name: docseva-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: docseva-redis
           property: connectionString
       - key: DATABASE_SSL_REQUIRE
         value: "True"
@@ -56,9 +50,9 @@ services:
       - key: EMAIL_BACKEND
         value: django.core.mail.backends.smtp.EmailBackend
       - key: EMAIL_HOST
-        sync: false  # e.g. smtp.sendgrid.net / smtp.mailgun.org
+        value: smtp-relay.brevo.com
       - key: EMAIL_PORT
-        value: "587"
+        value: "2525"
       - key: EMAIL_HOST_USER
         sync: false
       - key: EMAIL_HOST_PASSWORD
@@ -66,9 +60,11 @@ services:
       - key: EMAIL_USE_TLS
         value: "True"
       - key: DEFAULT_FROM_EMAIL
-        sync: false  # e.g. DocSeva <noreply@yourdomain.com>
+        value: "DocSeva <pratikbond2669@gmail.com>"
+      - key: SERVER_EMAIL
+        value: "DocSeva Errors <pratikbond2669@gmail.com>"
       - key: ADMINS
-        sync: false  # Comma-separated admin emails for 500 error alerts
+        value: "pratikbond2669@gmail.com"
       # ── Rate limiting ─────────────────────────────────────────────────────
       - key: RATELIMIT_ENABLE
         value: "True"
@@ -79,7 +75,7 @@ services:
       # Render's filesystem is ephemeral — files are lost on every redeploy.
       # Enable S3-compatible storage (Cloudflare R2 is free for small usage):
       - key: USE_S3_MEDIA
-        value: "False"  # ⚠️ Change to "True" and set AWS_* vars below
+        value: "True"
       - key: AWS_ACCESS_KEY_ID
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
@@ -87,11 +83,13 @@ services:
       - key: AWS_STORAGE_BUCKET_NAME
         sync: false
       - key: AWS_S3_REGION_NAME
-        value: "ap-south-1"
+        value: "auto"
       - key: AWS_S3_ENDPOINT_URL
         sync: false  # For Cloudflare R2: https://<account-id>.r2.cloudflarestorage.com
       - key: AWS_QUERYSTRING_AUTH
         value: "True"
+      - key: SECURITY_CONTACT
+        value: "mailto:pratikbond2669@gmail.com"
       # ── Sentry monitoring (optional but recommended) ──────────────────────
       - key: SENTRY_DSN
         sync: false
@@ -105,97 +103,9 @@ services:
       - key: SECURE_HSTS_SECONDS
         value: "31536000"
 
-  # ── Celery Worker (background tasks) ──────────────────────────────────────
-  - type: worker
-    name: docseva-celery-worker
-    env: docker
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    plan: free
-    startCommand: celery -A docseva worker --loglevel=info --concurrency=2
-    envVars:
-      - key: DEBUG
-        value: "False"
-      - key: SECRET_KEY
-        fromService:
-          type: web
-          name: docseva
-          envVarKey: SECRET_KEY
-      - key: DATABASE_URL
-        fromDatabase:
-          name: docseva-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: docseva-redis
-          property: connectionString
-      - key: CELERY_TASK_ALWAYS_EAGER
-        value: "False"
-      - key: EMAIL_BACKEND
-        value: django.core.mail.backends.smtp.EmailBackend
-      - key: EMAIL_HOST
-        sync: false
-      - key: EMAIL_HOST_USER
-        sync: false
-      - key: EMAIL_HOST_PASSWORD
-        sync: false
-      - key: DEFAULT_FROM_EMAIL
-        sync: false
-      - key: USE_S3_MEDIA
-        value: "False"  # Mirror from web service
-      - key: AWS_ACCESS_KEY_ID
-        sync: false
-      - key: AWS_SECRET_ACCESS_KEY
-        sync: false
-      - key: AWS_STORAGE_BUCKET_NAME
-        sync: false
-      - key: AWS_S3_ENDPOINT_URL
-        sync: false
-      - key: LOG_LEVEL
-        value: "INFO"
-      - key: SKIP_COLLECTSTATIC
-        value: "True"  # Celery workers don't serve static files
-
-  # ── Celery Beat Scheduler (periodic tasks) ────────────────────────────────
-  - type: worker
-    name: docseva-celery-beat
-    env: docker
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    plan: free
-    startCommand: celery -A docseva beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
-    envVars:
-      - key: DEBUG
-        value: "False"
-      - key: SECRET_KEY
-        fromService:
-          type: web
-          name: docseva
-          envVarKey: SECRET_KEY
-      - key: DATABASE_URL
-        fromDatabase:
-          name: docseva-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: docseva-redis
-          property: connectionString
-      - key: LOG_LEVEL
-        value: "INFO"
-      - key: SKIP_COLLECTSTATIC
-        value: "True"  # Beat scheduler doesn't serve static files
-
-  # ── Redis (cache + Celery broker) ─────────────────────────────────────────
-  - type: redis
-    name: docseva-redis
-    plan: free
-    ipAllowList: []
-
 databases:
   # ── PostgreSQL ─────────────────────────────────────────────────────────────
-  # ⚠️ Free Render databases expire after 90 days. Upgrade to paid before launch.
+  # ⚠️ Free Render databases are temporary/limited. Upgrade before real users.
   - name: docseva-db
     databaseName: docseva
     user: docseva

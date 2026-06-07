@@ -107,7 +107,6 @@ python manage.py check --deploy
 | Path | Description |
 |---|---|
 | `/healthz/` | Simple liveness check (returns `{"status":"ok"}`) |
-| `/ht/` | django-health-check: DB, cache, storage, migrations |
 
 Configure your load balancer / uptime monitor to poll `/healthz/`.
 

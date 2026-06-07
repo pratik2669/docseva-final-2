@@ -6,11 +6,22 @@ from PIL import Image, UnidentifiedImageError
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .models import Appointment, Document, SupportTicket, UserProfile
+from .models import ABHARecord, Appointment, Document, SupportTicket, UserProfile
 
 FIELD_CLASS = "w-full border rounded-xl px-4 py-3 mt-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
+
+
+def validate_password_complexity(password):
+    errors = []
+    if not re.search(r"\d", password or ""):
+        errors.append("Password must contain at least one number.")
+    if not re.search(r"[^A-Za-z0-9]", password or ""):
+        errors.append("Password must contain at least one special character.")
+    if errors:
+        raise ValidationError(errors)
 
 
 def apply_field_classes(fields):
@@ -66,6 +77,16 @@ class RegistrationForm(UserCreationForm):
             raise forms.ValidationError("This email is already registered.")
         return email
 
+    def clean(self):
+        cleaned_data = super().clean()
+        password = cleaned_data.get("password2")
+        if password:
+            try:
+                validate_password_complexity(password)
+            except ValidationError as error:
+                self.add_error("password2", error)
+        return cleaned_data
+
     def save(self, commit=True):
         user = super().save(commit=False)
         user.first_name = self.cleaned_data.get("first_name", "").strip()
@@ -77,26 +98,31 @@ class RegistrationForm(UserCreationForm):
 
 
 class UserProfileForm(forms.ModelForm):
-    first_name = forms.CharField(max_length=30, required=False)
-    last_name = forms.CharField(max_length=30, required=False)
+    first_name = forms.CharField(max_length=30, required=False, label="Name")
+    last_name = forms.CharField(max_length=30, required=False, label="Surname")
 
     class Meta:
         model = UserProfile
         fields = [
-            "name",
+            "first_name",
+            "last_name",
             "email",
-            "location",
-            "department",
-            "license_number",
-            "license_expiry",
             "phone",
             "emergency_contact",
-            "bio",
             "abha_id",
+            "location",
+            "bio",
         ]
         widgets = {
-            "license_expiry": forms.DateInput(attrs={"type": "date"}),
             "bio": forms.Textarea(attrs={"rows": 4}),
+        }
+        labels = {
+            "email": "Email ID",
+            "phone": "Mobile number",
+            "emergency_contact": "Emergency contact number",
+            "abha_id": "ABHA ID (optional)",
+            "location": "Location (optional)",
+            "bio": "Bio",
         }
 
     def __init__(self, *args, user=None, **kwargs):
@@ -106,6 +132,20 @@ class UserProfileForm(forms.ModelForm):
         if user is not None:
             self.fields["first_name"].initial = user.first_name
             self.fields["last_name"].initial = user.last_name
+        self.fields["email"].widget.attrs.update({"placeholder": "you@example.com"})
+        self.fields["phone"].widget.attrs.update({"placeholder": "+91 9xxxxxxxxx"})
+        self.fields["emergency_contact"].widget.attrs.update(
+            {"placeholder": "+91 9xxxxxxxxx"}
+        )
+        self.fields["abha_id"].widget.attrs.update(
+            {"placeholder": "Optional ABHA ID"}
+        )
+        self.fields["location"].widget.attrs.update(
+            {"placeholder": "Search or paste a Google Maps location"}
+        )
+        self.fields["bio"].widget.attrs.update(
+            {"placeholder": "Short note about yourself"}
+        )
 
     def clean_email(self):
         email = self.cleaned_data.get("email", "").strip().lower()
@@ -137,8 +177,11 @@ class UserProfileForm(forms.ModelForm):
     def save(self, commit=True):
         profile = super().save(commit=False)
         if self.user is not None:
-            self.user.first_name = self.cleaned_data.get("first_name", "").strip()
-            self.user.last_name = self.cleaned_data.get("last_name", "").strip()
+            first_name = self.cleaned_data.get("first_name", "").strip()
+            last_name = self.cleaned_data.get("last_name", "").strip()
+            self.user.first_name = first_name
+            self.user.last_name = last_name
+            profile.name = " ".join(part for part in [first_name, last_name] if part)
             if profile.email:
                 self.user.email = profile.email
             if commit:
@@ -234,6 +277,17 @@ class EmergencyInfoForm(forms.ModelForm):
         )
 
 
+class DocumentInitialUploadForm(forms.Form):
+    file = forms.FileField(label="Document file")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        apply_field_classes(self.fields)
+
+    def clean_file(self):
+        return DocumentUploadForm.validate_uploaded_file(self.cleaned_data.get("file"))
+
+
 class DocumentUploadForm(forms.ModelForm):
     ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx", ".txt"}
     ALLOWED_CONTENT_TYPES = {
@@ -272,19 +326,19 @@ class DocumentUploadForm(forms.ModelForm):
             return expiry_date
         return expiry_date
 
-    def clean_file(self):
-        file = self.cleaned_data.get("file")
+    @classmethod
+    def validate_uploaded_file(cls, file):
         if not file:
             raise forms.ValidationError("No file was uploaded.")
-        if file.size > self.MAX_FILE_SIZE:
+        if file.size > cls.MAX_FILE_SIZE:
             raise forms.ValidationError("File size must be 50 MB or less.")
 
         ext = Path(file.name).suffix.lower()
-        if ext not in self.ALLOWED_EXTENSIONS:
+        if ext not in cls.ALLOWED_EXTENSIONS:
             raise forms.ValidationError(f"Unsupported file type: {ext}")
 
         content_type = getattr(file, "content_type", "")
-        if content_type and content_type not in self.ALLOWED_CONTENT_TYPES:
+        if content_type and content_type not in cls.ALLOWED_CONTENT_TYPES:
             raise forms.ValidationError(f"Invalid file content type: {content_type}")
 
         start = file.read(16)
@@ -302,6 +356,30 @@ class DocumentUploadForm(forms.ModelForm):
         if ext == ".txt" and b"\x00" in start:
             raise forms.ValidationError("Invalid text file.")
         return file
+
+    def clean_file(self):
+        return self.validate_uploaded_file(self.cleaned_data.get("file"))
+
+
+class DocumentConfirmForm(forms.ModelForm):
+    class Meta:
+        model = Document
+        fields = ["title", "category", "source", "date", "expiry_date"]
+        widgets = {
+            "date": forms.DateInput(attrs={"type": "date"}),
+            "expiry_date": forms.DateInput(attrs={"type": "date"}),
+        }
+        labels = {"expiry_date": "Expiry date / renewal due date"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        apply_field_classes(self.fields)
+
+    def clean_title(self):
+        title = self.cleaned_data["title"].strip()
+        if len(title) < 3:
+            raise forms.ValidationError("Title must be at least 3 characters.")
+        return title
 
 
 class AppointmentForm(forms.ModelForm):
@@ -364,6 +442,47 @@ class ABHALinkForm(forms.Form):
         return abha_id
 
 
+class GovMedicalRecordUploadForm(forms.Form):
+    file = forms.FileField(label="Medical document")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        apply_field_classes(self.fields)
+
+    def clean_file(self):
+        return DocumentUploadForm.validate_uploaded_file(self.cleaned_data.get("file"))
+
+
+class GovMedicalRecordConfirmForm(forms.Form):
+    abha_id = forms.CharField(max_length=50, required=False, label="ABHA ID")
+    record_type = forms.ChoiceField(choices=ABHARecord.RECORD_TYPE_CHOICES)
+    title = forms.CharField(max_length=160)
+    provider = forms.CharField(max_length=160, required=False)
+    record_date = forms.DateField(
+        required=False, widget=forms.DateInput(attrs={"type": "date"})
+    )
+    summary = forms.CharField(widget=forms.Textarea(attrs={"rows": 4}), required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        apply_field_classes(self.fields)
+
+    def clean_title(self):
+        title = self.cleaned_data["title"].strip()
+        if len(title) < 3:
+            raise forms.ValidationError("Title must be at least 3 characters.")
+        return title
+
+    def clean_abha_id(self):
+        abha_id = self.cleaned_data.get("abha_id", "").strip()
+        if not abha_id:
+            return ""
+        digits = re.sub(r"\D", "", abha_id)
+        if len(digits) != 14:
+            raise forms.ValidationError("ABHA ID must contain 14 digits.")
+        return abha_id
+
+
 class DocumentShareForm(forms.Form):
     shared_with = forms.CharField(
         required=False,
@@ -377,6 +496,20 @@ class DocumentShareForm(forms.Form):
     share_download_enabled = forms.BooleanField(
         required=False, label="Allow download from share link"
     )
+    share_pin = forms.CharField(
+        required=False,
+        min_length=4,
+        max_length=12,
+        label="Optional share PIN",
+        widget=forms.PasswordInput(
+            attrs={
+                "placeholder": "4-12 digits or characters",
+                "autocomplete": "new-password",
+            },
+            render_value=False,
+        ),
+    )
+    clear_share_pin = forms.BooleanField(required=False, label="Remove existing PIN")
     share_expires_days = forms.ChoiceField(
         required=False,
         label="Link expiry",
@@ -400,7 +533,7 @@ class DocumentShareForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         apply_field_classes(self.fields)
-        for name in ["share_enabled", "share_download_enabled"]:
+        for name in ["share_enabled", "share_download_enabled", "clear_share_pin"]:
             self.fields[name].widget.attrs["class"] = "h-5 w-5 rounded border-slate-300"
 
     def clean_shared_with(self):
@@ -418,6 +551,14 @@ class DocumentShareForm(forms.Form):
 
     def clean_share_message(self):
         return self.cleaned_data.get("share_message", "").strip()
+
+    def clean_share_pin(self):
+        value = self.cleaned_data.get("share_pin", "").strip()
+        if value and not re.fullmatch(r"[A-Za-z0-9@#$%^&+=!?.-]{4,12}", value):
+            raise forms.ValidationError(
+                "Share PIN must be 4-12 characters and use letters, numbers, or common symbols."
+            )
+        return value
 
 
 class DocumentRenewalForm(forms.ModelForm):

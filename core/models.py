@@ -1,6 +1,7 @@
 import uuid
 from urllib.parse import quote_plus
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import models
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -177,6 +178,7 @@ class Document(models.Model):
     share_expires_at = models.DateTimeField(null=True, blank=True)
     share_views = models.PositiveIntegerField(default=0)
     share_message = models.CharField(max_length=240, blank=True)
+    share_pin_hash = models.CharField(max_length=128, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -250,6 +252,19 @@ class Document(models.Model):
     @property
     def public_share_is_active(self):
         return self.share_enabled and not self.public_share_is_expired
+
+    @property
+    def share_pin_required(self):
+        return bool(self.share_pin_hash)
+
+    def set_share_pin(self, pin):
+        pin = (pin or "").strip()
+        self.share_pin_hash = make_password(pin) if pin else ""
+
+    def check_share_pin(self, pin):
+        if not self.share_pin_hash:
+            return True
+        return check_password((pin or "").strip(), self.share_pin_hash)
 
 
 class Appointment(models.Model):

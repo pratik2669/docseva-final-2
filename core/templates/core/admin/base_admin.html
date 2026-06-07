@@ -5,22 +5,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Admin Portal | DocSeva{% endblock %}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="{% static 'core/css/app.css' %}">
+  <script nonce="{{ request.csp_nonce }}" src="https://cdn.tailwindcss.com"></script>
+  <script nonce="{{ request.csp_nonce }}" src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="{% static 'core/css/app.css' %}?v=1.0.2">
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen selection:bg-blue-100 selection:text-blue-700">
   <div class="min-h-screen lg:flex">
     <!-- Sidebar -->
-    <aside class="bg-slate-900 text-slate-300 lg:w-72 flex-shrink-0 flex flex-col transition-all duration-300 z-50">
+    <aside class="admin-sidebar is-collapsed bg-slate-900 text-slate-300 lg:w-72 flex-shrink-0 flex flex-col transition-all duration-300 z-50">
       <div class="p-6">
-        <a href="{% url 'admin_dashboard' %}" class="flex items-center gap-2 group">
-          <div class="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-900 group-hover:scale-110 transition-transform">
-            <i data-lucide="shield-check" class="w-6 h-6"></i>
-          </div>
-          <span class="font-black text-2xl tracking-tight text-white uppercase">Doc<span class="text-blue-500">Seva</span></span>
-        </a>
-        <div class="mt-4 flex items-center gap-2 px-1">
+        <div class="flex items-center justify-between gap-3">
+          <a href="{% url 'admin_dashboard' %}" class="admin-brand flex items-center gap-2 group">
+            <div class="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-900 group-hover:scale-110 transition-transform">
+              <i data-lucide="shield-check" class="w-6 h-6"></i>
+            </div>
+            <span class="admin-brand-text font-black text-2xl tracking-tight text-white uppercase">Doc<span class="text-blue-500">Seva</span></span>
+          </a>
+          <button type="button" id="admin-menu-toggle" class="p-2 rounded-xl bg-slate-800 text-white hover:bg-slate-700" aria-label="Toggle admin menu" aria-expanded="false" aria-controls="admin-mobile-menu">
+            <i data-lucide="menu" class="w-6 h-6"></i>
+          </button>
+        </div>
+        <div class="mt-4 flex items-center gap-2 px-1 admin-portal-status">
           <div class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></div>
           <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">
             {% if is_portal_superadmin %}Super Admin Control{% else %}Operations Portal{% endif %}
@@ -28,6 +33,7 @@
         </div>
       </div>
 
+      <div id="admin-mobile-menu" class="admin-mobile-menu hidden lg:flex lg:flex-1 lg:flex-col">
       <nav class="flex-1 px-4 py-4 space-y-1">
         <a href="{% url 'admin_dashboard' %}" class="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 hover:text-white transition-all group {% if request.resolver_match.url_name == 'admin_dashboard' %}bg-slate-800 text-white shadow-lg{% endif %}">
           <i data-lucide="layout-grid" class="w-5 h-5 group-hover:scale-110 transition-transform"></i>
@@ -74,6 +80,7 @@
           </button>
         </form>
       </div>
+      </div>
     </aside>
 
     <!-- Main Content -->
@@ -114,7 +121,7 @@
                   <div class="flex-1">
                     <p class="text-sm font-bold text-slate-800">{{ message }}</p>
                   </div>
-                  <button onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-600 transition-colors">
+                  <button type="button" data-dismiss-parent class="text-slate-400 hover:text-slate-600 transition-colors">
                     <i data-lucide="x" class="w-4 h-4"></i>
                   </button>
                 </div>
@@ -127,6 +134,173 @@
       </div>
     </main>
   </div>
-  <script>lucide.createIcons();</script>
+  <script nonce="{{ request.csp_nonce }}">
+    lucide.createIcons();
+
+    document.querySelectorAll('[data-dismiss-parent]').forEach((button) => {
+      button.addEventListener('click', () => button.parentElement?.remove());
+    });
+
+    document.querySelectorAll('[data-confirm]').forEach((control) => {
+      control.addEventListener('click', (event) => {
+        if (!window.confirm(control.dataset.confirm || 'Are you sure?')) {
+          event.preventDefault();
+        }
+      });
+    });
+
+    /* Custom Select Dropdown Initializer */
+    function initCustomSelects() {
+      document.querySelectorAll('select:not(.custom-select-ignore)').forEach((select) => {
+        if (select.closest('.custom-select-container')) return;
+
+        const container = document.createElement('div');
+        container.className = 'custom-select-container';
+        
+        select.parentNode.insertBefore(container, select);
+        container.appendChild(select);
+        select.style.display = 'none';
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'custom-select-trigger';
+        
+        const triggerText = document.createElement('span');
+        const selectedOption = select.options[select.selectedIndex];
+        triggerText.textContent = selectedOption ? selectedOption.textContent : 'Select option';
+        trigger.appendChild(triggerText);
+
+        const icon = document.createElement('i');
+        icon.setAttribute('data-lucide', 'chevron-down');
+        icon.className = 'w-4 h-4 text-slate-400';
+        trigger.appendChild(icon);
+        container.appendChild(trigger);
+
+        const options = document.createElement('div');
+        options.className = 'custom-select-options';
+        const optionsWrapper = document.createElement('div');
+        optionsWrapper.className = 'py-1';
+        options.appendChild(optionsWrapper);
+
+        Array.from(select.options).forEach((opt) => {
+          const option = document.createElement('div');
+          option.className = 'custom-select-option';
+          if (opt.selected) option.classList.add('selected');
+          option.textContent = opt.textContent;
+          option.setAttribute('data-value', opt.value);
+
+          option.addEventListener('click', (e) => {
+            e.stopPropagation();
+            select.value = opt.value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            triggerText.textContent = opt.textContent;
+
+            optionsWrapper.querySelectorAll('.custom-select-option').forEach((el) => {
+              el.classList.remove('selected');
+            });
+            option.classList.add('selected');
+            container.classList.remove('open');
+          });
+          optionsWrapper.appendChild(option);
+        });
+
+        container.appendChild(options);
+
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = container.classList.contains('open');
+          document.querySelectorAll('.custom-select-container.open').forEach((el) => {
+            if (el !== container) el.classList.remove('open');
+          });
+          container.classList.toggle('open', !isOpen);
+        });
+
+        document.addEventListener('click', () => {
+          container.classList.remove('open');
+        });
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+    document.addEventListener('DOMContentLoaded', initCustomSelects);
+    initCustomSelects();
+
+    const adminMenuToggle = document.getElementById('admin-menu-toggle');
+    const adminMobileMenu = document.getElementById('admin-mobile-menu');
+    const adminSidebar = document.querySelector('.admin-sidebar');
+    const adminDesktopQuery = window.matchMedia('(min-width: 1024px)');
+    const adminSidebarStorageKey = 'docseva-admin-sidebar-state';
+    function getSavedAdminSidebarState() {
+      return localStorage.getItem(adminSidebarStorageKey) === 'open' ? 'open' : 'closed';
+    }
+    function setSavedAdminSidebarState(isOpen) {
+      localStorage.setItem(adminSidebarStorageKey, isOpen ? 'open' : 'closed');
+    }
+    function applySavedAdminSidebarState() {
+      const isOpen = getSavedAdminSidebarState() === 'open';
+      if (adminDesktopQuery.matches) {
+        adminSidebar?.classList.toggle('is-collapsed', !isOpen);
+        adminMobileMenu?.classList.remove('hidden');
+      } else {
+        adminSidebar?.classList.remove('is-collapsed');
+        adminMobileMenu?.classList.toggle('hidden', !isOpen);
+      }
+    }
+    function updateAdminMenuIcon() {
+      if (!adminMenuToggle) return;
+      const icon = adminMenuToggle.querySelector('svg');
+      if (!icon) return;
+      const isExpanded = adminDesktopQuery.matches
+        ? !adminSidebar?.classList.contains('is-collapsed')
+        : !adminMobileMenu?.classList.contains('hidden');
+      adminMenuToggle.setAttribute('aria-expanded', String(isExpanded));
+      icon.setAttribute('data-lucide', isExpanded ? (adminDesktopQuery.matches ? 'panel-left-close' : 'x') : 'menu');
+      if (window.lucide) lucide.createIcons();
+    }
+    if (adminMenuToggle && adminMobileMenu) {
+      applySavedAdminSidebarState();
+      adminMenuToggle.addEventListener('click', () => {
+        let isOpen;
+        if (adminDesktopQuery.matches) {
+          adminSidebar?.classList.toggle('is-collapsed');
+          isOpen = !adminSidebar?.classList.contains('is-collapsed');
+        } else {
+          adminMobileMenu.classList.toggle('hidden');
+          isOpen = !adminMobileMenu.classList.contains('hidden');
+        }
+        setSavedAdminSidebarState(isOpen);
+        updateAdminMenuIcon();
+      });
+      adminDesktopQuery.addEventListener('change', () => {
+        applySavedAdminSidebarState();
+        updateAdminMenuIcon();
+      });
+      updateAdminMenuIcon();
+    }
+
+    function annotateResponsiveTables() {
+      document.querySelectorAll('.modern-table').forEach((table) => {
+        const labels = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+        table.querySelectorAll('tbody tr').forEach((row) => {
+          Array.from(row.children).forEach((cell, index) => {
+            if (!cell.hasAttribute('data-label') && labels[index]) {
+              cell.setAttribute('data-label', labels[index]);
+            }
+          });
+        });
+      });
+    }
+    document.addEventListener('DOMContentLoaded', annotateResponsiveTables);
+    annotateResponsiveTables();
+
+    /* Global: remove animate-slide-up after entry animation finishes so CSS
+       hover transitions work smoothly on admin pages (no transform lock). */
+    document.addEventListener('animationend', (e) => {
+      if (e.animationName === 'slideUp') {
+        e.target.classList.remove('animate-slide-up');
+        e.target.style.opacity = '1';
+        e.target.style.transform = '';
+      }
+    });
+  </script>
 </body>
 </html>

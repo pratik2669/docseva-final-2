@@ -170,7 +170,7 @@
         <a href="{% url 'admin_ticket_detail' ticket.id %}" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-amber-200 transition-all group">
           <div>
             <p class="text-xs font-bold text-slate-600 truncate max-w-[120px]">#{{ ticket.id }} {{ ticket.subject }}</p>
-            <span class="text-[8px] font-black uppercase text-slate-400 tracking-widest">{{ ticket.status }}</span>
+            <span class="text-[8px] font-black uppercase text-slate-400 tracking-widest">{{ ticket.get_status_display }}</span>
           </div>
           <i data-lucide="external-link" class="w-4 h-4 text-slate-300 group-hover:text-amber-600"></i>
         </a>

@@ -1,11 +1,20 @@
 {% extends 'core/base.html' %}
 {% block title %}Contact DocSeva | Support and Help{% endblock %}
 {% block content %}
-<section class="py-16 lg:py-24 animate-slide-up">
+<section class="pt-2 pb-16 lg:pt-4 lg:pb-24 animate-slide-up">
   <div class="max-w-4xl">
     <span class="badge bg-blue-50 text-blue-700 mb-6">Contact</span>
     <h1 class="text-5xl md:text-6xl font-black tracking-tight leading-tight mb-6">Get help with documents, renewals, and account access.</h1>
     <p class="text-xl text-slate-500 leading-relaxed">Use the in-app support center after login for tracked tickets. Public contact messages are stored for admin review.</p>
+    {% if messages %}
+      <div class="mt-6 space-y-2">
+        {% for message in messages %}
+          <div class="p-4 rounded-xl font-bold text-sm {% if message.tags == 'success' %}bg-emerald-50 text-emerald-700 border-2 border-emerald-100{% else %}bg-blue-50 text-blue-700 border-2 border-blue-100{% endif %}">
+            <i data-lucide="check-circle" class="w-4 h-4 inline-block mr-2 mb-0.5"></i>{{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
   </div>
 </section>
 <section class="grid lg:grid-cols-5 gap-8 mb-16 animate-slide-up animate-delay-1">
@@ -22,7 +31,7 @@
   </div>
   <div class="lg:col-span-2 space-y-6">
     <div class="card-3d p-8"><div class="h-14 w-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-6"><i data-lucide="life-buoy" class="w-8 h-8"></i></div><h2 class="text-xl font-black mb-3">Existing users</h2><p class="text-slate-500 leading-relaxed mb-6">Open a support ticket from your dashboard so the request stays attached to your account.</p><a href="{% url 'support' %}" class="btn-modern btn-primary">Open Support</a></div>
-    <div class="card-3d p-8"><div class="h-14 w-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-6"><i data-lucide="shield-alert" class="w-8 h-8"></i></div><h2 class="text-xl font-black mb-3">Security reports</h2><p class="text-slate-500 leading-relaxed">Set SECURITY_CONTACT in production. The site exposes /.well-known/security.txt.</p></div>
+    <div class="card-3d p-8"><div class="h-14 w-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-6"><i data-lucide="shield-alert" class="w-8 h-8"></i></div><h2 class="text-xl font-black mb-3">Security reports</h2><p class="text-slate-500 leading-relaxed">If you discover a vulnerability, please email us directly at <strong>security@docseva.in</strong> for responsible disclosure.</p></div>
   </div>
 </section>
 {% endblock %}

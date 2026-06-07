@@ -14,9 +14,6 @@
 <div class="grid lg:grid-cols-2 gap-8 animate-slide-up animate-delay-1">
   <!-- Ticket Creation -->
   <section class="card-3d p-8 relative overflow-hidden">
-    <div class="absolute -top-6 -right-6 h-24 w-24 bg-blue-50 rounded-full flex items-center justify-center text-blue-100">
-      <i data-lucide="ticket" class="w-12 h-12"></i>
-    </div>
     
     <div class="flex items-center gap-4 mb-8 relative">
       <div class="h-12 w-12 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-lg">
@@ -24,7 +21,7 @@
       </div>
       <div>
         <h2 class="text-2xl font-black text-slate-900">New Support Ticket</h2>
-        <p class="text-slate-500 text-sm">Submit a detailed request for our team</p>
+        <p class="text-slate-500 text-sm">Our team typically responds within 24 hours.</p>
       </div>
     </div>
 
@@ -109,10 +106,10 @@
         <div class="flex items-center justify-between mb-4">
           <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">#{{ ticket.id }}</span>
           <span class="badge 
-            {% if ticket.status == 'OPEN' %}bg-amber-100 text-amber-700
-            {% elif ticket.status == 'RESOLVED' %}bg-emerald-100 text-emerald-700
+            {% if ticket.status == 'open' %}bg-amber-100 text-amber-700
+            {% elif ticket.status == 'closed' %}bg-emerald-100 text-emerald-700
             {% else %}bg-slate-100 text-slate-600{% endif %}">
-            {{ ticket.status }}
+            {{ ticket.get_status_display }}
           </span>
         </div>
         <h3 class="font-black text-slate-900 mb-2 truncate">{{ ticket.subject }}</h3>
@@ -143,28 +140,7 @@
   </div>
 </section>
 
-<style>
-  /* Ensuring Django form inputs get our classes */
-  input[type="text"], select, textarea {
-    width: 100%;
-    padding-left: 1rem;
-    padding-right: 1rem;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
-    border: 2px solid #f1f5f9;
-    border-radius: 0.75rem;
-    outline: none;
-    transition: all 0.2s;
-    background: #f8fafc;
-  }
-  input:focus, select:focus, textarea:focus {
-    border-color: #2563eb;
-    background: #fff;
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
-  }
-</style>
-
-<script>
+<script nonce="{{ request.csp_nonce }}">
   const chatList = document.getElementById('chat-list');
   const form = document.getElementById('chat-form');
   const input = document.getElementById('chat-message');

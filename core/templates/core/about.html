@@ -1,7 +1,7 @@
 {% extends 'core/base.html' %}
 {% block title %}About DocSeva | Secure Citizen Document Management{% endblock %}
 {% block content %}
-<section class="py-16 lg:py-24 animate-slide-up">
+<section class="pt-2 pb-16 lg:pt-4 lg:pb-24 animate-slide-up">
   <div class="max-w-4xl">
     <span class="badge bg-blue-50 text-blue-700 mb-6">About DocSeva</span>
     <h1 class="text-5xl md:text-6xl font-black tracking-tight leading-tight mb-6">A cleaner way to manage important citizen documents.</h1>
@@ -27,18 +27,21 @@
   </div>
 </section>
 
-<section class="glass-3d p-8 lg:p-12 mb-16 animate-slide-up animate-delay-2">
-  <div class="grid lg:grid-cols-2 gap-10 items-start">
-    <div>
-      <h2 class="text-3xl font-black mb-4">What this website includes</h2>
-      <p class="text-slate-500 leading-relaxed">The app is deploy-ready for a Django production environment. It includes static-file handling, environment-based settings, database migrations, Docker deployment support, Render blueprint files, security headers, and a test suite.</p>
+<div class="animate-slide-up animate-delay-2 mb-16">
+  <section class="glass-3d p-8 lg:p-12">
+    <div class="grid lg:grid-cols-2 gap-10 items-start">
+      <div>
+        <h2 class="text-3xl font-black mb-4">A complete digital toolkit for life's important records.</h2>
+        <p class="text-slate-500 leading-relaxed mb-6">DocSeva brings everything you need together in one place, so you can spend less time searching for documents and more time living your life.</p>
+        <a href="{% url 'contact' %}" class="btn-modern btn-primary w-fit">Contact Us</a>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div class="glass-3d p-5"><p class="font-black">Private Vault</p><p class="text-sm text-slate-500 mt-1">Upload and organize records securely.</p></div>
+        <div class="glass-3d p-5"><p class="font-black">Emergency QR</p><p class="text-sm text-slate-500 mt-1">Life-saving medical info on demand.</p></div>
+        <div class="glass-3d p-5"><p class="font-black">Smart Renewals</p><p class="text-sm text-slate-500 mt-1">Never miss an expiry date again.</p></div>
+        <div class="glass-3d p-5"><p class="font-black">Secure Sharing</p><p class="text-sm text-slate-500 mt-1">Share documents with time limits.</p></div>
+      </div>
     </div>
-    <div class="grid sm:grid-cols-2 gap-4">
-      <div class="rounded-2xl bg-white/70 border border-white p-5"><p class="font-black">Document vault</p><p class="text-sm text-slate-500 mt-1">Upload, filter, download, delete.</p></div>
-      <div class="rounded-2xl bg-white/70 border border-white p-5"><p class="font-black">Emergency QR</p><p class="text-sm text-slate-500 mt-1">Controlled public medical info.</p></div>
-      <div class="rounded-2xl bg-white/70 border border-white p-5"><p class="font-black">Gov Hub demo</p><p class="text-sm text-slate-500 mt-1">ABHA and appointment mock flows.</p></div>
-      <div class="rounded-2xl bg-white/70 border border-white p-5"><p class="font-black">Admin portal</p><p class="text-sm text-slate-500 mt-1">Users, tickets, logs, documents.</p></div>
-    </div>
-  </div>
-</section>
+  </section>
+</div>
 {% endblock %}

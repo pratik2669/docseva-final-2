@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
+from csp.constants import NONCE, SELF, UNSAFE_EVAL, UNSAFE_INLINE
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -196,14 +197,21 @@ else:
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
         "OPTIONS": {"min_length": 10},
     },
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+    },
+    {
+        "NAME": "core.validators.NumberAndSpecialCharacterValidator",
+    },
 ]
 
 if TESTING:
@@ -237,7 +245,6 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / env("STATIC_ROOT", "staticfiles")
-STATICFILES_DIRS = [BASE_DIR / "core" / "static"]
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", "media")
@@ -283,6 +290,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = env_int(
     "DATA_UPLOAD_MAX_MEMORY_SIZE", 15 * 1024 * 1024
 )  # 15 MB
 DATA_UPLOAD_MAX_NUMBER_FIELDS = env_int("DATA_UPLOAD_MAX_NUMBER_FIELDS", 100)
+ENABLE_DOCUMENT_TEXT_EXTRACTION = env_bool("ENABLE_DOCUMENT_TEXT_EXTRACTION", DEBUG)
 
 # ---------------------------------------------------------------------------
 # Email
@@ -349,27 +357,42 @@ else:
 # Content-Security-Policy  (django-csp)
 # ---------------------------------------------------------------------------
 
-CSP_DEFAULT_SRC = ("'self'",)
-CSP_STYLE_SRC = (
-    "'self'",
-    "'unsafe-inline'",
-    "https://fonts.googleapis.com",
-    "https://cdn.tailwindcss.com",
-)
-CSP_FONT_SRC = ("'self'", "https://fonts.gstatic.com")
-CSP_SCRIPT_SRC = (
-    "'self'",
-    "'unsafe-inline'",
-    "https://cdn.tailwindcss.com",
-    "https://unpkg.com",
-)
-CSP_IMG_SRC = ("'self'", "data:", "blob:", "https:")
-CSP_CONNECT_SRC = ("'self'",)
-CSP_FRAME_ANCESTORS = ("'none'",)
-CSP_FORM_ACTION = ("'self'",)
-CSP_BASE_URI = ("'self'",)
-# Flip to True to only report violations without blocking (useful during rollout)
 CSP_REPORT_ONLY = env_bool("CSP_REPORT_ONLY", DEBUG)
+CSP_DIRECTIVES = {
+    "DIRECTIVES": {
+        "default-src": [SELF],
+        "script-src": [
+            SELF,
+            NONCE,
+            "https://cdn.tailwindcss.com",
+            "https://unpkg.com",
+            # Tailwind's browser CDN compiles classes in development/MVP mode.
+            # Remove this when Tailwind is replaced with a built static CSS file.
+            UNSAFE_EVAL,
+        ],
+        "script-src-attr": ["'none'"],
+        "style-src": [SELF, NONCE, "https://fonts.googleapis.com"],
+        "style-src-elem": [
+            SELF,
+            "https://fonts.googleapis.com",
+            # Tailwind's browser CDN injects a generated <style> element.
+            # Inline style attributes stay blocked by style-src-attr below.
+            UNSAFE_INLINE,
+        ],
+        "style-src-attr": ["'none'"],
+        "font-src": [SELF, "https://fonts.gstatic.com"],
+        "img-src": [SELF, "data:", "blob:", "https:"],
+        "connect-src": [SELF],
+        "object-src": ["'none'"],
+        "base-uri": [SELF],
+        "form-action": [SELF],
+        "frame-ancestors": ["'none'"],
+        "manifest-src": [SELF],
+        "upgrade-insecure-requests": not DEBUG,
+    }
+}
+CONTENT_SECURITY_POLICY = None if CSP_REPORT_ONLY else CSP_DIRECTIVES
+CONTENT_SECURITY_POLICY_REPORT_ONLY = CSP_DIRECTIVES if CSP_REPORT_ONLY else None
 
 # ---------------------------------------------------------------------------
 # Rate limiting  (django-ratelimit defaults — views apply decorators)

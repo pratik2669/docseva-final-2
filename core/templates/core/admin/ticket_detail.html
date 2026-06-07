@@ -17,8 +17,8 @@
         <h1 class="text-4xl font-black text-slate-900 tracking-tight mb-2">Ticket #{{ ticket.id }}</h1>
         <div class="flex flex-wrap items-center gap-3">
           <span class="badge 
-            {% if ticket.status == 'OPEN' %}bg-amber-100 text-amber-700
-            {% elif ticket.status == 'RESOLVED' %}bg-emerald-100 text-emerald-700
+            {% if ticket.status == 'open' %}bg-amber-100 text-amber-700
+            {% elif ticket.status == 'closed' %}bg-emerald-100 text-emerald-700
             {% else %}bg-slate-100 text-slate-600{% endif %}">
             {{ ticket.get_status_display }}
           </span>

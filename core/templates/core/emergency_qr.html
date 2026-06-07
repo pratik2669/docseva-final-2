@@ -39,23 +39,37 @@
       {% endif %}
     </div>
 
+    <div class="grid grid-cols-2 gap-3 mb-6 text-left">
+      <div class="p-3 rounded-xl bg-red-50 border border-red-100">
+        <p class="text-[10px] font-black uppercase tracking-widest text-red-500 mb-1">Includes</p>
+        <p class="text-xs font-bold text-red-900">Blood Group · Allergies · Medications</p>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+        <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Also Includes</p>
+        <p class="text-xs font-bold text-slate-700">Emergency Contact · Conditions · Notes</p>
+      </div>
+    </div>
+
     <div class="space-y-4">
       <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-[10px] font-mono text-slate-400 break-all select-all">
         {{ emergency_url }}
       </div>
       {% if "localhost" in emergency_url or "127.0.0.1" in emergency_url %}
         <div class="p-4 rounded-2xl bg-amber-50 border border-amber-100 text-left text-xs text-amber-900 leading-relaxed">
-          <strong>Local phone scan note:</strong> another phone cannot open a localhost QR. Set <code>PUBLIC_BASE_URL=http://YOUR_LAPTOP_IP:8000</code> in <code>.env</code>, add that IP to <code>ALLOWED_HOSTS</code>, then run <code>python manage.py runserver 0.0.0.0:8000</code>.
+          <strong>Note:</strong> You're running locally. To scan this QR from another device, both devices must be on the same network. Use your computer's local IP address instead of localhost.
         </div>
       {% endif %}
       
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-3 gap-3">
         <a href="{{ emergency_url }}" target="_blank" class="btn-modern btn-primary bg-red-600 hover:bg-red-700 shadow-xl shadow-red-100 text-sm py-4">
           <i data-lucide="external-link" class="w-4 h-4"></i> Preview Page
         </a>
         <a href="{% url 'profile' %}" class="btn-modern btn-outline border-slate-200 text-slate-600 hover:bg-slate-50 text-sm py-4">
           <i data-lucide="edit" class="w-4 h-4"></i> Update Info
         </a>
+        <button type="button" data-download-qr class="btn-modern btn-outline border-slate-200 text-slate-600 hover:bg-slate-50 text-sm py-4">
+          <i data-lucide="download" class="w-4 h-4"></i> Save QR
+        </button>
       </div>
     </div>
     
@@ -79,7 +93,7 @@
   </div>
 </div>
 
-<style>
+<style nonce="{{ request.csp_nonce }}">
   @keyframes bounce-slow {
     0%, 100% { transform: translateY(0); }
     50% { transform: translateY(-10px); }

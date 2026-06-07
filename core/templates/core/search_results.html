@@ -19,7 +19,7 @@
       <span class="badge bg-blue-50 text-blue-700">{{ documents|length }} matches</span>
     </div>
     
-    <div class="grid md:grid-cols-2 gap-4">
+    <div class="grid grid-cols-2 gap-4">
       {% for doc in documents %}
         <div class="group flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition-all hover:bg-white hover:shadow-lg">
           <div class="flex items-center gap-4">
@@ -50,12 +50,12 @@
       <span class="badge bg-amber-50 text-amber-700">{{ tickets|length }} matches</span>
     </div>
     
-    <div class="grid md:grid-cols-2 gap-4">
+    <div class="grid grid-cols-2 gap-4">
       {% for ticket in tickets %}
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-amber-200 transition-colors">
           <div class="flex items-center justify-between mb-2">
             <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">#{{ ticket.id }}</span>
-            <span class="badge bg-amber-50 text-amber-700">{{ ticket.status }}</span>
+            <span class="badge bg-amber-50 text-amber-700">{{ ticket.get_status_display }}</span>
           </div>
           <p class="font-black text-slate-900">{{ ticket.subject }}</p>
         </div>
@@ -74,7 +74,7 @@
       <span class="badge bg-indigo-50 text-indigo-700">{{ appointments|length }} matches</span>
     </div>
     
-    <div class="grid md:grid-cols-2 gap-4">
+    <div class="grid grid-cols-2 gap-4">
       {% for appt in appointments %}
         <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-indigo-200 transition-colors">
           <p class="font-black text-slate-900 mb-1">{{ appt.doctor_name }}</p>

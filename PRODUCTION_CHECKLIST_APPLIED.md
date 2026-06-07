@@ -13,7 +13,7 @@
 - Structured production logging and optional Sentry integration.
 - Health endpoint `/healthz/`, robots.txt, sitemap.xml, security.txt.
 - Configurable hardened Django admin URL through `ADMIN_URL`.
-- Cookie consent banner, dark mode, breadcrumbs, print stylesheet, loading skeletons.
+- Cookie consent banner, breadcrumbs, print stylesheet, loading skeletons.
 - Legal/content pages: About, Pricing, Contact, FAQ, Resources, Privacy, Terms.
 - Registration terms checkbox, password visibility toggle, password strength indicator.
 - Newsletter signup model/form and contact message model/form.

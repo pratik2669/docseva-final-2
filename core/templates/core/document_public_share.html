@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ document.title }} | Shared via DocSeva</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <style>
+  <script nonce="{{ request.csp_nonce }}" src="https://cdn.tailwindcss.com"></script>
+  <script nonce="{{ request.csp_nonce }}" src="https://unpkg.com/lucide@latest"></script>
+  <style nonce="{{ request.csp_nonce }}">
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
     body { font-family: 'Plus Jakarta Sans', sans-serif; }
     .share-card { background: #ffffff; border-radius: 2.5rem; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.1); border: 1px solid rgba(226, 232, 240, 0.8); }
     .glass-effect { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.5); }
+    .share-download-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.75rem; border-radius: 1rem; background: #059669; color: #fff; padding: 1.25rem 2.5rem; font-size: 1.25rem; line-height: 1.75rem; font-weight: 800; box-shadow: 0 20px 25px -5px rgba(16, 185, 129, 0.18), 0 8px 10px -6px rgba(16, 185, 129, 0.18); transition: background-color 0.2s ease, transform 0.2s ease; }
+    .share-download-button:hover { background: #047857; transform: translateY(-1px); }
+    .share-download-button svg { width: 1.5rem; height: 1.5rem; flex: 0 0 auto; }
   </style>
 </head>
 <body class="min-h-screen bg-[radial-gradient(circle_at_top_left,#dbeafe,transparent_34%),linear-gradient(135deg,#f8fafc,#eff6ff,#f8fafc)] text-slate-900 selection:bg-blue-100 selection:text-blue-700">
@@ -49,6 +52,24 @@
         </div>
       {% endif %}
 
+      {% if pin_required %}
+        <div class="max-w-md mx-auto py-8">
+          <div class="p-6 rounded-[2rem] bg-slate-50 border border-slate-100">
+            <div class="h-12 w-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center mb-5">
+              <i data-lucide="lock-keyhole" class="w-6 h-6"></i>
+            </div>
+            <h2 class="text-2xl font-black text-slate-900 mb-2">Enter Share PIN</h2>
+            <p class="text-sm text-slate-500 mb-6">The owner protected this document link with a PIN.</p>
+            <form method="post" class="space-y-4">
+              {% csrf_token %}
+              <input name="share_pin" type="password" autocomplete="one-time-code" inputmode="text" class="w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-bold outline-none focus:border-blue-600" placeholder="Share PIN" autofocus>
+              {% if pin_error %}<p class="text-sm font-bold text-red-600">{{ pin_error }}</p>{% endif %}
+              <button type="submit" class="w-full rounded-xl bg-blue-600 px-5 py-3 font-black text-white hover:bg-blue-700">Unlock Document</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+
       <div class="grid md:grid-cols-3 gap-6 mb-12">
         <div class="p-5 rounded-2xl bg-slate-50 border border-slate-100">
           <p class="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">Category</p>
@@ -80,8 +101,9 @@
         {% if document.share_download_enabled %}
           <div class="text-center space-y-4">
             <p class="text-sm font-bold text-slate-500">The owner has authorized document download.</p>
-            <a href="{% url 'public_document_download' document.share_token %}" class="btn-modern bg-emerald-600 text-white hover:bg-emerald-700 px-10 py-5 text-xl shadow-xl shadow-emerald-100">
-              <i data-lucide="download" class="w-6 h-6 mr-2"></i> Download Document
+            <a href="{% url 'public_document_download' document.share_token %}" class="share-download-button">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              <span>Download Document</span>
             </a>
           </div>
         {% else %}
@@ -110,6 +132,7 @@
           {% endif %}
         </div>
       </div>
+      {% endif %}
     </div>
     
     <div class="mt-8 text-center text-xs text-slate-400 px-8">
@@ -117,6 +140,6 @@
     </div>
   </main>
   
-  <script>lucide.createIcons();</script>
+  <script nonce="{{ request.csp_nonce }}">lucide.createIcons();</script>
 </body>
 </html>
