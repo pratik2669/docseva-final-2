@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core import mail
+from django.core.mail.backends.base import BaseEmailBackend
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -16,6 +17,11 @@ from .models import (
     SubscriptionPlan,
     UserProfile,
 )
+
+
+class FailingEmailBackend(BaseEmailBackend):
+    def send_messages(self, email_messages):
+        raise RuntimeError("SMTP test failure")
 
 
 class AuthTests(TestCase):
@@ -110,6 +116,21 @@ class AuthTests(TestCase):
 
         self.assertRedirects(response, reverse("password_reset_done"))
         self.assertEqual(len(mail.outbox), 0)
+
+    @override_settings(EMAIL_BACKEND="core.tests.FailingEmailBackend")
+    def test_password_reset_does_not_500_when_email_backend_fails(self):
+        User.objects.create_user(
+            username="smtpuser",
+            email="smtp@example.com",
+            password="ComplexPass123!",
+        )
+
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "smtp@example.com"},
+        )
+
+        self.assertRedirects(response, reverse("password_reset_done"))
 
 
 class PortalAdminAccessTests(TestCase):

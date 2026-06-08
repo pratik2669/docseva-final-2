@@ -77,7 +77,7 @@ class LoggingPasswordResetForm(PasswordResetForm):
                 "password_reset.email_send_failed",
                 extra={"user_id": context["user"].pk},
             )
-            raise
+            return
 
         logger.info(
             "password_reset.email_sent",
