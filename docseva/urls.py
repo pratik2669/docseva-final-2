@@ -5,6 +5,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path
 
 from core import views as core_views
+from core.forms import LoggingPasswordResetForm
 
 handler400 = "core.views.handler400"
 handler403 = "core.views.handler403"
@@ -19,6 +20,7 @@ urlpatterns = [
         auth_views.PasswordResetView.as_view(
             template_name="core/password_reset.html",
             email_template_name="core/password_reset_email.html",
+            form_class=LoggingPasswordResetForm,
         ),
         name="password_reset",
     ),

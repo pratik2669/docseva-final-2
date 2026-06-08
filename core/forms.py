@@ -1,17 +1,21 @@
+import logging
 import re
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import PasswordResetForm, UserCreationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.mail import EmailMultiAlternatives
+from django.template import loader
 from django.utils import timezone
 
 from .models import ABHARecord, Appointment, Document, SupportTicket, UserProfile
 
 FIELD_CLASS = "w-full border rounded-xl px-4 py-3 mt-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
+logger = logging.getLogger(__name__)
 
 
 def validate_password_complexity(password):
@@ -29,6 +33,56 @@ def apply_field_classes(fields):
         widget = field.widget
         existing = widget.attrs.get("class", "")
         widget.attrs["class"] = f"{existing} {FIELD_CLASS}".strip()
+
+
+class LoggingPasswordResetForm(PasswordResetForm):
+    def save(self, *args, **kwargs):
+        email = self.cleaned_data["email"]
+        matching_users = list(self.get_users(email))
+        if not matching_users:
+            logger.warning(
+                "password_reset.no_active_user",
+                extra={"email_domain": email.rsplit("@", 1)[-1].lower()},
+            )
+            return
+
+        logger.info(
+            "password_reset.active_user_found",
+            extra={"user_count": len(matching_users)},
+        )
+        return super().save(*args, **kwargs)
+
+    def send_mail(
+        self,
+        subject_template_name,
+        email_template_name,
+        context,
+        from_email,
+        to_email,
+        html_email_template_name=None,
+    ):
+        subject = loader.render_to_string(subject_template_name, context)
+        subject = "".join(subject.splitlines())
+        body = loader.render_to_string(email_template_name, context)
+
+        email_message = EmailMultiAlternatives(subject, body, from_email, [to_email])
+        if html_email_template_name is not None:
+            html_email = loader.render_to_string(html_email_template_name, context)
+            email_message.attach_alternative(html_email, "text/html")
+
+        try:
+            sent_count = email_message.send()
+        except Exception:
+            logger.exception(
+                "password_reset.email_send_failed",
+                extra={"user_id": context["user"].pk},
+            )
+            raise
+
+        logger.info(
+            "password_reset.email_sent",
+            extra={"user_id": context["user"].pk, "sent_count": sent_count},
+        )
 
 
 class RegistrationForm(UserCreationForm):

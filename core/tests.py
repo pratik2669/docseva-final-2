@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
+from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -83,6 +84,32 @@ class AuthTests(TestCase):
             {"username": "p@example.com", "password": "ComplexPass123!"},
         )
         self.assertRedirects(response, reverse("dashboard"))
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_sends_for_active_user(self):
+        User.objects.create_user(
+            username="resetuser",
+            email="reset@example.com",
+            password="ComplexPass123!",
+        )
+
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "reset@example.com"},
+        )
+
+        self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_reset_skips_unknown_email(self):
+        response = self.client.post(
+            reverse("password_reset"),
+            {"email": "missing@example.com"},
+        )
+
+        self.assertRedirects(response, reverse("password_reset_done"))
+        self.assertEqual(len(mail.outbox), 0)
 
 
 class PortalAdminAccessTests(TestCase):

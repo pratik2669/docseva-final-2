@@ -35,7 +35,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     # Create a non-root user for security
     && groupadd --system docseva \
-    && useradd --system --gid docseva --no-create-home docseva
+    && useradd --system --gid docseva --create-home --home-dir /home/docseva docseva
 
 WORKDIR /app
 
