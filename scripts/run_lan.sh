@@ -11,6 +11,9 @@ if [[ ! -f .env ]]; then
   cp .env.local.example .env
 fi
 
+# No default secret ships in the repo — generate a unique SECRET_KEY on first run.
+python scripts/ensure_secret_key.py .env
+
 python - <<PY
 from pathlib import Path
 path = Path('.env')
