@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}SafeTag — the card that speaks for the patient{% endblock %}
+
+{% block body %}
+<main class="landing">
+  <header class="landing__nav">
+    <a class="brand" href="{% url 'landing' %}">
+      <span class="brand__mark" aria-hidden="true">+</span>
+      <span class="brand__word">Safe<strong>Tag</strong></span>
+    </a>
+    <nav class="landing__links">
+      <a href="{% url 'how_it_works' %}">How it works</a>
+      <a href="{% url 'login' %}">Sign in</a>
+      <a class="btn btn--dark" href="{% url 'signup' %}">Create a card</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <p class="eyebrow">Emergency medical ID</p>
+    <h1>When the patient can't speak, the card does.</h1>
+    <p class="hero__lede">
+      A QR code on a phone, a wallet or a wristband. Anyone who scans it sees blood
+      group, allergies, current medicines and who to call — in seconds, without an app,
+      without a login, on any phone.
+    </p>
+    <div class="hero__actions">
+      <a class="btn btn--primary btn--lg" href="{% url 'signup' %}">Create my card</a>
+      <a class="btn btn--ghost btn--lg" href="{% url 'how_it_works' %}">See what a doctor sees</a>
+    </div>
+    <p class="hero__note">
+      Free. Takes about three minutes. You decide what is visible, and you can switch
+      it off or issue a new code at any time.
+    </p>
+  </section>
+
+  <section class="preview" aria-label="Example card">
+    <div class="preview__screen">
+      <div class="preview__head">
+        <span class="chip chip--critical">Emergency</span>
+        <span class="preview__time">Scanned just now</span>
+      </div>
+      <h2 class="preview__name">Priya Sharma <span>34 yrs</span></h2>
+      <dl class="preview__grid">
+        <div><dt>Blood group</dt><dd class="blood">O−</dd></div>
+        <div><dt>Allergies</dt><dd class="danger">Penicillin, peanuts</dd></div>
+        <div><dt>Conditions</dt><dd>Type 2 diabetes, asthma</dd></div>
+        <div><dt>Medicines</dt><dd>Metformin 500mg, salbutamol inhaler</dd></div>
+      </dl>
+      <p class="preview__call">Call first: <strong>Rahul Sharma</strong> — spouse</p>
+    </div>
+    <ul class="preview__facts">
+      <li><strong>No app to install.</strong> The card is a web page. It opens from a
+        camera, a lock screen, or a printed QR code.</li>
+      <li><strong>Nothing private is shown.</strong> No address, no email, no ID
+        number, no documents. Only what changes treatment.</li>
+      <li><strong>Works when the patient is unconscious.</strong> The hospital does not
+        need their phone or their permission to read it.</li>
+      <li><strong>You see who looked.</strong> Every scan is counted, with a date and
+        time, so you know if someone has been reading your card.</li>
+    </ul>
+  </section>
+
+  <section class="what">
+    <h2>What responders ask, and what the card answers</h2>
+    <div class="cards">
+      <article><h3>“Any allergies?”</h3><p>Listed in the order that matters — drug
+        allergies first, because those cause the most avoidable harm.</p></article>
+      <article><h3>“What are they taking?”</h3><p>Medicines with doses, so nothing is
+        repeated or contradicted before surgery.</p></article>
+      <article><h3>“Who do we call?”</h3><p>Up to five contacts, in the order the
+        patient chose, with one tap to dial.</p></article>
+      <article><h3>“What language do they speak?”</h3><p>So staff can explain what is
+        happening in a way that is actually understood.</p></article>
+    </div>
+  </section>
+
+  <section class="honest">
+    <h2>What this card is not</h2>
+    <p>
+      It is not a medical record, not a government ID, and not a substitute for
+      treatment. It holds a few facts and a phone number. It is correct only while you
+      keep it correct — so we remind you, and we show you when it was last updated.
+    </p>
+  </section>
+
+  <footer class="landing__footer">
+    <p>SafeTag · built for the ten seconds that matter</p>
+    <p><a href="{% url 'signup' %}">Create a card</a> · <a href="{% url 'login' %}">Sign in</a></p>
+  </footer>
+</main>
+{% endblock %}

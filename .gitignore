@@ -1,47 +1,33 @@
-# ── Environment & secrets ────────────────────────────────────────────────────
+# Secrets
 .env
 .env.*
 !.env.example
 !.env.*.example
 
-# ── Python ───────────────────────────────────────────────────────────────────
+# Python
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
-*.pyc
-*.egg
 *.egg-info/
-dist/
-build/
-
-# ── Virtual environment ───────────────────────────────────────────────────────
 .venv/
 venv/
-env/
-ENV/
 
-# ── Django ────────────────────────────────────────────────────────────────────
+# Django
 db.sqlite3
-db.sqlite3-journal
 *.sqlite3
 staticfiles/
 media/
 local_settings.py
 
-# ── OS / Editor ───────────────────────────────────────────────────────────────
-.DS_Store
-Thumbs.db
-*.swp
-.idea/
-.vscode/
-
-# ── Testing ───────────────────────────────────────────────────────────────────
-.pytest_cache/
+# Tooling
 .coverage
 htmlcov/
-coverage.xml
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
 
-# ── Logs ──────────────────────────────────────────────────────────────────────
-*.log
-logs/
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

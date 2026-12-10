@@ -1,0 +1,78 @@
+{% extends "emergency/owner_base.html" %}
+{% block title %}Sharing — SafeTag{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Sharing &amp; QR code</h1>
+
+<div class="status-row">
+  {% if card.is_public %}
+    <span class="pill pill--live">Live</span><p>Anyone with the link can read your card.</p>
+  {% else %}
+    <span class="pill pill--off">Private</span><p>Nobody can read your card right now.</p>
+  {% endif %}
+</div>
+
+<form method="post" action="{% url 'toggle_public' %}" class="inline-form">
+  {% csrf_token %}
+  <button class="btn {% if card.is_public %}btn--danger{% else %}btn--primary{% endif %} btn--lg" type="submit">
+    {% if card.is_public %}Switch card off{% else %}Make card live{% endif %}
+  </button>
+</form>
+
+<section class="panel">
+  <h2>Your link</h2>
+  <p class="url-box"><code>{{ card_url }}</code></p>
+  <div class="row-actions">
+    <a class="btn btn--primary" href="{% url 'print_card' %}">Print card &amp; QR</a>
+    <a class="btn" href="{% url 'qr_png' %}">Download QR image</a>
+    <form method="post" action="{% url 'rotate_link' %}">
+      {% csrf_token %}
+      <button class="btn btn--danger" type="submit"
+              onclick="return confirm('This cancels your current QR code. Printed cards will stop working. Continue?')">
+        Issue a new link
+      </button>
+    </form>
+  </div>
+  <p class="help">
+    Issue a new link if you lost a printed card or shared the code too widely. Old QR
+    codes stop working immediately.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>PIN lock</h2>
+  <p class="muted">
+    {% if card.is_pin_protected %}
+      This card asks for a PIN before it shows anything. Give the PIN only to people you trust.
+    {% else %}
+      No PIN. Anyone who scans sees the card instantly — best in a real emergency.
+    {% endif %}
+  </p>
+  <form method="post" class="form form--inline">
+    {% csrf_token %}
+    {% include "emergency/_field.html" with field=form.pin %}
+    <button class="btn btn--primary" type="submit">Save PIN</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Where to put the code</h2>
+  <ul class="fact-list">
+    <li>Phone lock screen or home-screen shortcut</li>
+    <li>Inside a wallet or purse, next to an ID card</li>
+    <li>On a medical wristband or a helmet sticker</li>
+    <li>In your car's glovebox</li>
+  </ul>
+</section>
+
+<section class="panel">
+  <h2>Scans</h2>
+  <p class="muted">{{ scan_total }} scan{{ scan_total|pluralize }} so far.</p>
+  {% if recent_scans %}
+    <ul class="scan-list">
+      {% for scan in recent_scans %}<li>{{ scan.scanned_at|date:"j M Y, H:i" }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+  <a class="btn btn--small" href="{% url 'scan_log' %}">Open full log</a>
+</section>
+{% endblock %}

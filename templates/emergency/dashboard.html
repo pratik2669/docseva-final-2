@@ -1,0 +1,93 @@
+{% extends "emergency/owner_base.html" %}
+{% block title %}My card — SafeTag{% endblock %}
+
+{% block content %}
+<h1 class="page-title">My emergency card</h1>
+<p class="page-sub">
+  {{ card.display_name }} · updated {{ card.updated_at|timesince }} ago
+</p>
+
+{% if not is_complete %}
+  <div class="alert alert--warn">
+    Your card is still empty. A blank card helps nobody — add your blood group,
+    conditions and allergies first.
+    <a href="{% url 'card_edit' %}">Fill it in →</a>
+  </div>
+{% endif %}
+
+<div class="status-row">
+  {% if card.is_public %}
+    <span class="pill pill--live">Live</span>
+    <p>Anyone with your link can read this card.</p>
+  {% else %}
+    <span class="pill pill--off">Private</span>
+    <p>Your card is switched off. Scans will say "not found".</p>
+  {% endif %}
+  {% if card.is_pin_protected %}<span class="pill">PIN protected</span>{% endif %}
+</div>
+
+<section class="panel">
+  <h2>Medical details</h2>
+  <dl class="summary">
+    <div><dt>Blood group</dt><dd>{{ card.get_blood_group_display }}</dd></div>
+    <div><dt>Allergies</dt><dd>{{ card.allergy_list|join:", "|default:"None recorded" }}</dd></div>
+    <div><dt>Conditions</dt><dd>{{ card.condition_list|join:", "|default:"None recorded" }}</dd></div>
+    <div><dt>Medicines</dt><dd>{{ card.medication_list|join:", "|default:"None recorded" }}</dd></div>
+  </dl>
+  <a class="btn btn--primary" href="{% url 'card_edit' %}">Edit medical details</a>
+</section>
+
+<section class="panel">
+  <div class="panel__head">
+    <h2>Emergency contacts</h2>
+    {% if contacts|length < 5 %}
+      <a class="btn btn--small" href="{% url 'contact_add' %}">Add contact</a>
+    {% endif %}
+  </div>
+  {% if contacts %}
+    <ul class="contact-list">
+      {% for contact in contacts %}
+        <li>
+          <div>
+            <p class="contact-list__name">{{ contact.name }}</p>
+            <p class="contact-list__meta">
+              {{ contact.relationship|default:"Contact" }} ·
+              {% if contact.show_publicly %}shown on card{% else %}hidden from card{% endif %}
+            </p>
+          </div>
+          <div class="contact-list__actions">
+            <a class="btn btn--small" href="{% url 'contact_edit' contact.pk %}">Edit</a>
+            <form method="post" action="{% url 'contact_delete' contact.pk %}">
+              {% csrf_token %}
+              <button class="btn btn--small btn--danger" type="submit">Remove</button>
+            </form>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No contacts yet. Add at least one — this is the most used part of the card.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Sharing</h2>
+  <p class="muted">Turn the card on, add a PIN, or print the QR code.</p>
+  <a class="btn btn--primary" href="{% url 'share_settings' %}">Manage sharing &amp; QR</a>
+</section>
+
+<section class="panel">
+  <div class="panel__head">
+    <h2>Recent scans</h2>
+    <a class="btn btn--small" href="{% url 'scan_log' %}">Full log</a>
+  </div>
+  <p class="muted">{{ scan_total }} scan{{ scan_total|pluralize }} so far.</p>
+  {% if recent_scans %}
+    <ul class="scan-list">
+      {% for scan in recent_scans %}
+        <li>{{ scan.scanned_at|date:"j M Y, H:i" }}{% if scan.region_hint %} · {{ scan.region_hint }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}{{ card.display_name }} — emergency card{% endblock %}
+{% block description %}Emergency medical information for {{ card.display_name }}.{% endblock %}
+{% block head %}
+  <meta name="robots" content="noindex, nofollow, noarchive">
+{% endblock %}
+
+{% block body %}
+<main class="card">
+  <section class="card__banner">
+    <p class="card__kicker">Emergency medical card</p>
+    <h1 class="card__name">{{ card.display_name }}</h1>
+    <p class="card__meta">
+      {{ card.age_display }}
+      {% if card.gender %} · {{ card.get_gender_display }}{% endif %}
+      {% if card.weight_kg %} · {{ card.weight_kg }} kg{% endif %}
+    </p>
+    <p class="card__updated">Owner last updated this card {{ card.updated_at|timesince }} ago</p>
+  </section>
+
+  <section class="card__urgent">
+    <div class="urgent-block urgent-block--blood">
+      <p class="urgent-block__label">Blood group</p>
+      <p class="urgent-block__value">{{ card.get_blood_group_display }}</p>
+    </div>
+    {% if card.allergy_list %}
+      <div class="urgent-block urgent-block--danger">
+        <p class="urgent-block__label">Allergies</p>
+        <ul class="urgent-block__list">
+          {% for allergy in card.allergy_list %}<li>{{ allergy }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card__section">
+    <h2>Conditions</h2>
+    {% if card.condition_list %}
+      <ul class="fact-list">
+        {% for item in card.condition_list %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">None recorded.</p>
+    {% endif %}
+  </section>
+
+  <section class="card__section">
+    <h2>Current medicines</h2>
+    {% if card.medication_list %}
+      <ul class="fact-list">
+        {% for item in card.medication_list %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">None recorded.</p>
+    {% endif %}
+  </section>
+
+  {% if card.device_list %}
+  <section class="card__section">
+    <h2>Implants &amp; devices</h2>
+    <ul class="fact-list">
+      {% for item in card.device_list %}<li>{{ item }}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if card.notes_for_responders %}
+  <section class="card__section card__section--note">
+    <h2>Notes for responders</h2>
+    <p class="notes">{{ card.notes_for_responders|linebreaksbr }}</p>
+  </section>
+  {% endif %}
+
+  <section class="card__flags">
+    {% if card.organ_donor %}<span class="chip chip--good">Organ donor</span>{% endif %}
+    {% if card.is_pregnant %}<span class="chip chip--warn">Pregnant</span>{% endif %}
+    {% if card.preferred_language %}<span class="chip">Speaks {{ card.preferred_language }}</span>{% endif %}
+  </section>
+
+  {% if contacts %}
+  <section class="card__section">
+    <h2>Call first</h2>
+    <ul class="contacts">
+      {% for contact in contacts %}
+        <li>
+          <div>
+            <p class="contacts__name">{{ contact.name }}</p>
+            {% if contact.relationship %}<p class="contacts__rel">{{ contact.relationship }}</p>{% endif %}
+          </div>
+          <a class="btn btn--call" href="{{ contact.tel_href }}">Call</a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if card.primary_doctor_name or card.hospital_preference %}
+  <section class="card__section">
+    <h2>Care team</h2>
+    <ul class="fact-list">
+      {% if card.primary_doctor_name %}<li>{{ card.primary_doctor_name }}{% if card.primary_doctor_phone %} — {{ card.primary_doctor_phone }}{% endif %}</li>{% endif %}
+      {% if card.hospital_preference %}<li>Usually treated at {{ card.hospital_preference }}</li>{% endif %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <footer class="card__footer">
+    <p>
+      Shared by the patient through SafeTag. This is patient-reported information, not
+      a medical record — confirm anything that changes your decision.
+    </p>
+    <p class="card__id">Card ID {{ card.public_id }}</p>
+  </footer>
+</main>
+{% endblock %}

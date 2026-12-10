@@ -1,20 +1,18 @@
 [tool.black]
-line-length = 88
+line-length = 100
 target-version = ["py312"]
 
 [tool.ruff]
-line-length = 88
+line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "DJ"]
-ignore = ["E501"]
-
-[tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "docseva.settings"
-python_files = ["tests.py", "test_*.py", "*_tests.py"]
-addopts = "--reuse-db --strict-markers"
+ignore = ["E501", "DJ001"]
 
 [tool.coverage.run]
-source = ["core", "docseva"]
+source = ["emergency", "docseva"]
 omit = ["*/migrations/*", "manage.py"]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "if __name__ == .__main__.:"]

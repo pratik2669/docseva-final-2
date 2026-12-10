@@ -1,0 +1,65 @@
+{% extends "emergency/owner_base.html" %}
+{% block title %}Medical details — SafeTag{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Medical details</h1>
+<p class="page-sub">
+  Write plain facts a stranger can act on. Short lines beat paragraphs.
+</p>
+
+{% if form.non_field_errors %}
+  <div class="alert alert--error">
+    {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+  </div>
+{% endif %}
+
+<form method="post" class="form" novalidate>
+  {% csrf_token %}
+
+  <fieldset>
+    <legend>Who they are</legend>
+    {% include "emergency/_field.html" with field=form.display_name %}
+    <div class="grid-2">
+      {% include "emergency/_field.html" with field=form.date_of_birth %}
+      {% include "emergency/_field.html" with field=form.gender %}
+    </div>
+    <div class="grid-2">
+      {% include "emergency/_field.html" with field=form.preferred_language %}
+      {% include "emergency/_field.html" with field=form.weight_kg %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>What matters in an emergency</legend>
+    {% include "emergency/_field.html" with field=form.blood_group %}
+    {% include "emergency/_field.html" with field=form.allergies %}
+    {% include "emergency/_field.html" with field=form.conditions %}
+    {% include "emergency/_field.html" with field=form.medications %}
+    {% include "emergency/_field.html" with field=form.implants_devices %}
+    {% include "emergency/_field.html" with field=form.notes_for_responders %}
+    <div class="checks">
+      {% include "emergency/_check.html" with field=form.organ_donor %}
+      {% include "emergency/_check.html" with field=form.is_pregnant %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Care team</legend>
+    <div class="grid-2">
+      {% include "emergency/_field.html" with field=form.primary_doctor_name %}
+      {% include "emergency/_field.html" with field=form.primary_doctor_phone %}
+    </div>
+    {% include "emergency/_field.html" with field=form.hospital_preference %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Visibility</legend>
+    {% include "emergency/_check.html" with field=form.is_public %}
+  </fieldset>
+
+  <div class="form__actions">
+    <button class="btn btn--primary btn--lg" type="submit">Save card</button>
+    <a class="btn btn--ghost" href="{% url 'card_dashboard' %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
