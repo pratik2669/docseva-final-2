@@ -37,10 +37,17 @@ class SignUpForm(UserCreationForm):
     """Plain signup — one account, one card. No plans, no billing."""
 
     email = forms.EmailField(required=True, help_text="Used only for password recovery.")
+    date_of_birth = forms.DateField(
+        required=True,
+        label="Date of birth",
+        widget=forms.DateInput(attrs={"type": "date", "class": INPUT}),
+        help_text="We need this on the card, and the law requires extra protection "
+        "for anyone under 18.",
+    )
     accept_terms = forms.BooleanField(
         required=True,
-        label="I understand this card is a helper, not a medical record or a substitute for care.",
-        error_messages={"required": "Please confirm before creating an account."},
+        label="I have read the privacy notice and agree to it.",
+        error_messages={"required": "You must accept the privacy notice to continue."},
     )
 
     class Meta(UserCreationForm.Meta):
@@ -61,6 +68,31 @@ class SignUpForm(UserCreationForm):
         if User.objects.filter(email__iexact=email).exists():
             raise ValidationError("An account with this email already exists.")
         return email
+
+    def clean_date_of_birth(self):
+        dob = self.cleaned_data["date_of_birth"]
+        if dob > timezone.localdate():
+            raise ValidationError("Date of birth cannot be in the future.")
+        if dob.year < 1900:
+            raise ValidationError("Check the date of birth — that year looks wrong.")
+        return dob
+
+    def clean(self):
+        cleaned = super().clean()
+        dob = cleaned.get("date_of_birth")
+        if dob:
+            today = timezone.localdate()
+            age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+            if age < 18:
+                # Under-18 cards are a genuine paediatric use case, but they need
+                # verifiable parental consent, which this app does not implement.
+                # Refusing is the honest option; pretending to comply is not.
+                raise ValidationError(
+                    "This card is currently for adults (18+). For a child, a parent or "
+                    "guardian must be able to give verifiable consent, which is not yet "
+                    "built. Use the child's existing hospital records for now."
+                )
+        return cleaned
 
     def save(self, commit: bool = True) -> User:
         user = super().save(commit=False)
@@ -305,11 +337,12 @@ class LookupForm(forms.Form):
     name = forms.CharField(
         required=False,
         max_length=120,
-        label="Patient name",
+        label="Patient name (optional)",
         widget=forms.TextInput(
             attrs={"class": INPUT, "placeholder": "As written on the file", "autocomplete": "off"}
         ),
-        help_text="At least three letters. Word order does not matter.",
+        help_text="Narrows the results. Cannot be used on its own — that would let "
+        "anyone list who has a card.",
     )
     phone = forms.CharField(
         required=False,
@@ -323,6 +356,17 @@ class LookupForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if not any((cleaned.get(field) or "").strip() for field in ("health_id", "name", "phone")):
-            raise ValidationError("Enter a Health ID, a name, or a phone number.")
+        health_id = (cleaned.get("health_id") or "").strip()
+        name = (cleaned.get("name") or "").strip()
+        phone = (cleaned.get("phone") or "").strip()
+
+        if not any([health_id, name, phone]):
+            raise ValidationError("Enter a Health ID, or a phone number.")
+        if not health_id and not phone:
+            raise ValidationError(
+                "A name alone cannot be searched. Enter the Health ID from the "
+                "patient's card, or the phone number on their file."
+            )
+        if not health_id and phone and len("".join(ch for ch in phone if ch.isdigit())) < 6:
+            raise ValidationError("Enter a fuller phone number — at least six digits.")
         return cleaned

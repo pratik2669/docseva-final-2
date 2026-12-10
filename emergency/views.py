@@ -39,12 +39,16 @@ except ImportError:  # pragma: no cover - dev machines without the package
 
 from . import lookup
 from .forms import CardForm, ContactForm, LookupForm, PinForm, SignUpForm, UnlockForm
-from .models import AccessLog, EmergencyCard, EmergencyContact, ScanEvent
+from .models import AccessLog, ConsentRecord, EmergencyCard, EmergencyContact, ScanEvent
 
 logger = logging.getLogger(__name__)
 
 #: How long a PIN unlock stays valid in that browser session.
 PIN_SESSION_MINUTES = 30
+
+#: Bump this whenever the privacy notice text changes, so a consent record always
+#: points at the words the person actually agreed to.
+PRIVACY_NOTICE_VERSION = "2026-12-10"
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +138,19 @@ def landing(request):
 @never_cache
 def how_it_works(request):
     return render(request, "emergency/how_it_works.html")
+
+
+@require_GET
+def privacy_notice(request):
+    """The standalone notice DPDP Rule 3 expects, in plain language."""
+    return render(
+        request,
+        "emergency/privacy_notice.html",
+        {
+            "notice_version": PRIVACY_NOTICE_VERSION,
+            "log_retention_days": settings.ACCESS_LOG_RETENTION_DAYS,
+        },
+    )
 
 
 @ratelimit(key="ip", rate="120/h", method=["GET", "POST"], block=True)
@@ -360,6 +377,50 @@ def rotate_link(request):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+def delete_card(request):
+    """The erasure right, without a support ticket.
+
+    Deleting removes the card, its contacts and its access history in one
+    cascade. We ask for the username typed in, because a mis-click here is
+    irreversible and the patient may be in distress when they use it.
+    """
+    card = _get_card_for(request.user)
+    if request.method == "POST":
+        typed = (request.POST.get("confirm_username") or "").strip()
+        if typed != request.user.get_username():
+            messages.error(request, "Type your username exactly to confirm deletion.")
+            return render(request, "emergency/delete_card.html", {"card": card})
+        logger.info("card.deleted", extra={"user_id": request.user.pk})
+        card.delete()
+        messages.success(
+            request,
+            "Your card and all its data have been deleted. Your login still exists — "
+            "delete the account too if you want that gone.",
+        )
+        return redirect("card_dashboard")
+    return render(request, "emergency/delete_card.html", {"card": card})
+
+
+@login_required
+@require_POST
+def delete_account(request):
+    """Deleting the account removes the login, the card, contacts and logs."""
+    user = request.user
+    typed = (request.POST.get("confirm_username") or "").strip()
+    if typed != user.get_username():
+        messages.error(request, "Type your username exactly to confirm deletion.")
+        return redirect("delete_card")
+    logger.info("account.deleted", extra={"user_id": user.pk})
+    from django.contrib.auth import logout as auth_logout
+
+    auth_logout(request)
+    user.delete()
+    messages.success(request, "Account deleted.")
+    return redirect("landing")
+
+
+@login_required
 def scan_log(request):
     card = _get_card_for(request.user)
     scans = card.scans.all()[:100]
@@ -512,6 +573,16 @@ def signup(request):
     form = SignUpForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
+        _get_card_for(user).__class__.objects.filter(user=user).update(
+            date_of_birth=form.cleaned_data["date_of_birth"]
+        )
+        ConsentRecord.objects.create(
+            user=user,
+            notice_version=PRIVACY_NOTICE_VERSION,
+            purpose="Emergency medical card: store and share my medical summary "
+            "with responders and hospitals I enable",
+            ip_region=(request.META.get("HTTP_CF_IPCOUNTRY") or "")[:64],
+        )
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(
             request,

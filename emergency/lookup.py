@@ -73,7 +73,7 @@ def find_by_health_id_any_state(raw: str) -> EmergencyCard | None:
 
 
 def search_candidates(*, name: str = "", phone: str = "") -> list[EmergencyCard]:
-    """Hospital search by name and/or phone.
+    """Hospital search by phone number (optionally narrowed by name).
 
     Returns only published cards, capped, and without medical content — the
     template shows name, age and Health ID so a registrar can tell patients
@@ -84,19 +84,21 @@ def search_candidates(*, name: str = "", phone: str = "") -> list[EmergencyCard]
     name = (name or "").strip()
     phone_digits = digits_only(phone)
 
-    if phone_digits:
-        # Compare digits only, so '+91 98765 43210' matches '9876543210' and
-        # '0091-9876543210'. A trailing match avoids country-code mismatches.
-        tail = phone_digits[-10:]
-        query = query.filter(phone_digits__endswith=tail)
-        if name:
-            query = query.filter(_name_filter(name))
-        return list(query.order_by("display_name")[:10])
-
-    if len(name) < 3:
+    # A name alone is not enough to search. Names are guessable and heavily
+    # repeated in India: allowing "sharma" would let anyone enumerate who has a
+    # card, and each hit is one click from a full medical record. Searching
+    # requires something the searcher already has — the patient's phone number —
+    # or the Health ID, which is a 32^8 keyspace.
+    if not phone_digits:
         return []
 
-    return list(query.filter(_name_filter(name)).order_by("display_name")[:10])
+    # Compare digits only, so '+91 98765 43210' matches '9876543210' and
+    # '0091-9876543210'. A trailing match avoids country-code mismatches.
+    tail = phone_digits[-10:]
+    query = query.filter(phone_digits__endswith=tail)
+    if name:
+        query = query.filter(_name_filter(name))
+    return list(query.order_by("display_name")[:10])
 
 
 def _name_filter(name: str) -> Q:

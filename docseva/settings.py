@@ -88,6 +88,15 @@ PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", "").rstrip("/")
 #: Where a responder should send feedback about a card they scanned.
 SECURITY_CONTACT = env("SECURITY_CONTACT", "")
 
+#: How long access logs are kept before automatic purge. CERT-In requires at
+#: least 180 days of system logs; DPDP says keep no longer than needed. 365 days
+#: satisfies both without hoarding.
+ACCESS_LOG_RETENTION_DAYS = env_int("ACCESS_LOG_RETENTION_DAYS", 365)
+
+#: Name and contact of the person who answers privacy complaints. Required by
+#: DPDP Rule 9 before the May 2027 compliance date; filling it now costs nothing.
+GRIEVANCE_OFFICER = env("GRIEVANCE_OFFICER", "")
+
 # ---------------------------------------------------------------------------
 # Applications
 # ---------------------------------------------------------------------------

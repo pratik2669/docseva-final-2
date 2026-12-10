@@ -8,6 +8,7 @@ urlpatterns = [
     # Public
     path("", views.landing, name="landing"),
     path("how-it-works/", views.how_it_works, name="how_it_works"),
+    path("privacy/", views.privacy_notice, name="privacy_notice"),
     path("c/<uuid:token>/", views.public_card, name="public_card"),
     # Hospital lookup: no login, because emergencies do not wait for one
     path("find/", views.hospital_lookup, name="hospital_lookup"),
@@ -27,6 +28,8 @@ urlpatterns = [
     path("card/print/", views.print_card, name="print_card"),
     path("card/qr.png", views.qr_png, name="qr_png"),
     path("scan-log/", views.scan_log, name="scan_log"),
+    path("card/delete/", views.delete_card, name="delete_card"),
+    path("account/delete/", views.delete_account, name="delete_account"),
     path("contacts/add/", views.contact_add, name="contact_add"),
     path("contacts/<int:pk>/edit/", views.contact_edit, name="contact_edit"),
     path("contacts/<int:pk>/delete/", views.contact_delete, name="contact_delete"),

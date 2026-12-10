@@ -82,6 +82,13 @@
 </section>
 
 <section class="panel">
+  <h2>Your data</h2>
+  <p class="muted">You can delete your card or your whole account at any time.</p>
+  <a class="btn btn--danger" href="{% url 'delete_card' %}">Delete my card</a>
+  <a class="btn btn--ghost" href="{% url 'privacy_notice' %}">Privacy notice</a>
+</section>
+
+<section class="panel">
   <h2>Sharing</h2>
   <p class="muted">Turn the card on, add a PIN, or print the QR code.</p>
   <a class="btn btn--primary" href="{% url 'share_settings' %}">Manage sharing &amp; QR</a>

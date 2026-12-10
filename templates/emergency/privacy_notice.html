@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Privacy notice — SafeTag{% endblock %}
+
+{% block body %}
+<main class="prose-page">
+  <a class="back" href="{% url 'landing' %}">← Back</a>
+  <h1>Privacy notice</h1>
+  <p class="muted">Notice version {{ notice_version }} · written in plain language, as the law requires.</p>
+
+  <div class="callout">
+    <h2>Who holds your data</h2>
+    <p>
+      The organisation running this SafeTag instance is the <strong>data fiduciary</strong>
+      for your information. Their contact address is printed on the printed card and on
+      the footer of this site. If that is blank, this is a self-hosted copy and you should
+      ask the person who gave you the link.
+    </p>
+  </div>
+
+  <h2>What we collect, and why</h2>
+  <ul class="fact-list">
+    <li><strong>Account:</strong> username, email address, password (hashed). Why: so you can sign in and recover your account.</li>
+    <li><strong>Identity on the card:</strong> name, date of birth, gender, language spoken. Why: so a responder knows who they are treating and how to address them.</li>
+    <li><strong>Medical facts:</strong> blood group, allergies, conditions, medicines, implants, weight, pregnancy, organ-donor status, notes. Why: these change treatment in an emergency.</li>
+    <li><strong>Contact details:</strong> your phone number (for hospital search only) and the emergency contacts you add. Why: so a hospital can find your card, and so somebody can be called.</li>
+    <li><strong>Access log:</strong> the date and time your card was opened and by which route. Why: so you can see that your record was read. We do <em>not</em> store the reader's IP address, device or identity.</li>
+  </ul>
+
+  <h2>What is never shown to anyone</h2>
+  <p>
+    Your email address, your login details, your home address, and your phone number
+    are never printed on the public card. Your phone number is used only to match a
+    search a hospital already has the number for. Contacts can be marked hidden.
+  </p>
+
+  <h2>Who can see your card</h2>
+  <ul class="fact-list">
+    <li><strong>Nobody</strong>, until you switch sharing on.</li>
+    <li><strong>Anyone with your link or Health ID</strong>, once it is on — that is the point of the card. Treat the link like a key.</li>
+    <li><strong>Hospital staff using the lookup page</strong>, who can find you by Health ID or by a phone number they already hold. A name alone cannot be searched.</li>
+  </ul>
+  <p>
+    India's data protection law permits reading medical data without consent when
+    responding to a medical emergency that threatens life or health. That is the legal
+    basis a hospital relies on when it opens your card. Everything else here rests on
+    the consent you gave when you created the account.
+  </p>
+
+  <h2>How long we keep it</h2>
+  <p>
+    Your card and medical details are kept while your account exists. Delete the card
+    and it is removed immediately; delete the account and everything attached to it goes
+    with it. Access logs are kept {{ log_retention_days|default:"365" }} days, because
+    security rules require log retention, then they are purged automatically.
+  </p>
+
+  <h2>Your rights</h2>
+  <ul class="fact-list">
+    <li>See everything we hold about you — it is all on your dashboard.</li>
+    <li>Correct anything — every field is editable.</li>
+    <li>Delete your card or account, at any time, without asking us.</li>
+    <li>Withdraw consent by switching sharing off or deleting the account.</li>
+    <li>Complain to the person named at the top of this page, and to India's Data Protection Board.</li>
+  </ul>
+
+  <h2>Security</h2>
+  <p>
+    Traffic is encrypted in transit. Passwords are hashed with Django's PBKDF2
+    implementation. Database access is restricted to the application. We do not sell
+    data, run advertising, or share your card with insurers, employers or marketers.
+  </p>
+
+  <div class="callout callout--warn">
+    <h2>Honest limits</h2>
+    <p>
+      This notice describes how the software behaves. Whether the organisation running
+      it meets every legal duty — encryption at rest, a named grievance officer, breach
+      reporting to CERT-In within six hours and to the Data Protection Board — depends on
+      how it is deployed. Ask them. A privacy notice is a promise; it is not an audit.
+    </p>
+  </div>
+</main>
+{% endblock %}

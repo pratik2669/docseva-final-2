@@ -36,10 +36,14 @@
     </fieldset>
 
     <fieldset>
-      <legend>Or search by name and phone</legend>
-      <p class="help">A search returns a short list — you choose the patient before any medical detail is shown.</p>
-      {% include "emergency/_field.html" with field=form.name %}
+      <legend>Or search by phone number</legend>
+      <p class="help">
+        The number on the patient's file. A search returns a short list — you choose the
+        patient before any medical detail is shown. A name alone is deliberately not
+        searchable.
+      </p>
       {% include "emergency/_field.html" with field=form.phone %}
+      {% include "emergency/_field.html" with field=form.name %}
     </fieldset>
 
     {% if form.non_field_errors %}

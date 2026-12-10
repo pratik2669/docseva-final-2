@@ -334,3 +334,29 @@ def _lines(value: str | None) -> list[str]:
     if not value:
         return []
     return [line.strip(" -•\t") for line in value.splitlines() if line.strip(" -•\t")]
+
+
+class ConsentRecord(models.Model):
+    """Proof that the owner saw a specific notice and agreed to it.
+
+    DPDP requires consent to be free, specific, informed, unconditional and
+    unambiguous; Rule 3 requires a standalone notice. We store which notice
+    version was accepted and when, because "they ticked a box" is not a defence
+    if you cannot say what the box said.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="consent_records",
+    )
+    notice_version = models.CharField(max_length=20)
+    purpose = models.CharField(max_length=200)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+    ip_region = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        ordering = ["-accepted_at"]
+
+    def __str__(self) -> str:
+        return f"{self.user} accepted {self.notice_version}"

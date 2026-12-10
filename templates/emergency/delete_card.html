@@ -1,0 +1,42 @@
+{% extends "emergency/owner_base.html" %}
+{% block title %}Delete my card — SafeTag{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Delete my card</h1>
+<p class="page-sub">
+  This removes your medical details, your emergency contacts and your access history.
+  It cannot be undone, and any printed QR code or Health ID stops working immediately.
+</p>
+
+<div class="alert alert--error">
+  <p><strong>If someone else depends on this card</strong> — a parent, a patient you
+  care for — make sure that is not the only copy of their medical information.</p>
+</div>
+
+<form method="post" class="form">
+  {% csrf_token %}
+  <div class="field">
+    <label for="confirm_username">Type your username <strong>{{ request.user.get_username }}</strong> to confirm</label>
+    <input id="confirm_username" name="confirm_username" type="text" autocomplete="off" required>
+  </div>
+  <div class="form__actions">
+    <button class="btn btn--danger btn--lg" type="submit">Delete my card permanently</button>
+    <a class="btn btn--ghost" href="{% url 'card_dashboard' %}">Keep my card</a>
+  </div>
+</form>
+
+<hr style="border:0;border-top:1px solid #e2e8f0;margin:2rem 0">
+
+<h2 style="font-size:1.1rem">Delete the whole account</h2>
+<p class="muted">
+  This also deletes your login. Use it if you no longer want an account at all.
+</p>
+<form method="post" action="{% url 'delete_account' %}" class="form">
+  {% csrf_token %}
+  <div class="field">
+    <label for="confirm_username_account">Type your username to delete the account</label>
+    <input id="confirm_username_account" name="confirm_username" type="text" autocomplete="off" required>
+  </div>
+  <button class="btn btn--danger" type="submit">Delete my account</button>
+</form>
+{% endblock %}

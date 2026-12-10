@@ -21,9 +21,18 @@
       {% csrf_token %}
       {% include "emergency/_field.html" with field=form.username %}
       {% include "emergency/_field.html" with field=form.email %}
+      {% include "emergency/_field.html" with field=form.date_of_birth %}
       {% include "emergency/_field.html" with field=form.password1 %}
       {% include "emergency/_field.html" with field=form.password2 %}
-      {% include "emergency/_check.html" with field=form.accept_terms %}
+      <div class="check">
+        <label>
+          {{ form.accept_terms }}
+          <span>{{ form.accept_terms.label }}
+            <a href="{% url 'privacy_notice' %}" target="_blank" rel="noopener">Read it here</a>.
+          </span>
+        </label>
+        {% for error in form.accept_terms.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+      </div>
       <button class="btn btn--primary btn--block btn--lg" type="submit">Create account</button>
     </form>
 

@@ -196,3 +196,10 @@ deploy/             nginx + systemd
 ## License
 
 See the repository for licence terms.
+
+## Legal and security position
+
+[`COMPLIANCE.md`](COMPLIANCE.md) audits this build against Indian law as it stands in
+December 2026 and against the code in this repository. It is deliberately unflattering:
+it records three defects found in the shipped build, two fixed and one still open. Read
+it before claiming anything about compliance.

@@ -364,6 +364,7 @@ class AuthTests(TestCase):
                 "password1": "StrongPass123!",
                 "password2": "StrongPass123!",
                 "accept_terms": "on",
+                "date_of_birth": "1991-06-14",
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -380,6 +381,7 @@ class AuthTests(TestCase):
                 "password1": "StrongPass123!",
                 "password2": "StrongPass123!",
                 "accept_terms": "on",
+                "date_of_birth": "1991-06-14",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -393,6 +395,7 @@ class AuthTests(TestCase):
                 "email": "nope@example.com",
                 "password1": "StrongPass123!",
                 "password2": "StrongPass123!",
+                "date_of_birth": "1991-06-14",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -407,6 +410,7 @@ class AuthTests(TestCase):
                 "password1": "password",
                 "password2": "password",
                 "accept_terms": "on",
+                "date_of_birth": "1991-06-14",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -509,16 +513,25 @@ class HospitalLookupTests(TestCase):
         self.assertNotContains(response, "Penicillin")
         self.assertContains(response, "switched off")
 
-    def test_name_search_returns_candidates_not_medical_content(self):
+    def test_name_alone_cannot_be_searched(self):
+        """A name is guessable; allowing it would let anyone enumerate card holders."""
         response = self.client.post(reverse("hospital_lookup"), {"name": "priya"})
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Priya Sharma")
-        self.assertContains(response, self.card.health_id)  # enough to identify
-        self.assertNotContains(response, "Penicillin")  # but not the medical facts
+        self.assertNotContains(response, "Priya Sharma")
+        self.assertContains(response, "cannot be searched")
 
-    def test_name_search_ignores_word_order(self):
-        response = self.client.post(reverse("hospital_lookup"), {"name": "sharma priya"})
+    def test_phone_plus_name_narrows_results_without_leaking_content(self):
+        response = self.client.post(
+            reverse("hospital_lookup"), {"phone": "9876543210", "name": "sharma priya"}
+        )
         self.assertContains(response, "Priya Sharma")
+        self.assertNotContains(response, "Penicillin")
+
+    def test_phone_plus_wrong_name_excludes_the_patient(self):
+        response = self.client.post(
+            reverse("hospital_lookup"), {"phone": "9876543210", "name": "someone else"}
+        )
+        self.assertNotContains(response, "Priya Sharma")
 
     def test_short_name_is_not_searched(self):
         response = self.client.post(reverse("hospital_lookup"), {"name": "pr"})
@@ -554,3 +567,127 @@ class HospitalLookupTests(TestCase):
         """The scan page may show the ID, but it must not leak the phone number."""
         response = self.client.get(reverse("public_card", args=[self.card.public_id]))
         self.assertNotContains(response, "9876543210")
+
+
+class PrivacyControlsTests(TestCase):
+    """DPDP-facing behaviour: consent record, age gate, erasure, retention."""
+
+    def test_signup_records_consent_with_version(self):
+        from .models import ConsentRecord
+
+        self.client.post(
+            reverse("signup"),
+            {
+                "username": "consenting",
+                "email": "c@example.com",
+                "password1": "StrongPass123!",
+                "password2": "StrongPass123!",
+                "accept_terms": "on",
+                "date_of_birth": "1990-01-01",
+            },
+        )
+        record = ConsentRecord.objects.get(user__username="consenting")
+        self.assertTrue(record.notice_version)
+        self.assertIn("medical", record.purpose.lower())
+
+    def test_under_18_signup_is_refused(self):
+        underage = (timezone.localdate() - timedelta(days=365 * 12)).isoformat()
+        response = self.client.post(
+            reverse("signup"),
+            {
+                "username": "child",
+                "email": "child@example.com",
+                "password1": "StrongPass123!",
+                "password2": "StrongPass123!",
+                "accept_terms": "on",
+                "date_of_birth": underage,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username="child").exists())
+        self.assertContains(response, "18+")
+
+    def test_date_of_birth_carried_onto_the_card(self):
+        self.client.post(
+            reverse("signup"),
+            {
+                "username": "dobuser",
+                "email": "dob@example.com",
+                "password1": "StrongPass123!",
+                "password2": "StrongPass123!",
+                "accept_terms": "on",
+                "date_of_birth": "1985-03-02",
+            },
+        )
+        card = EmergencyCard.objects.get(user__username="dobuser")
+        self.assertEqual(card.date_of_birth.isoformat(), "1985-03-02")
+
+    def test_privacy_notice_is_public(self):
+        response = self.client.get(reverse("privacy_notice"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Privacy notice")
+
+    def test_owner_can_delete_their_card(self):
+        user = make_user("deleter")
+        card = make_card(user)
+        self.client.force_login(user)
+        response = self.client.post(reverse("delete_card"), {"confirm_username": "deleter"})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(EmergencyCard.objects.filter(pk=card.pk).exists())
+
+    def test_deletion_requires_exact_username(self):
+        user = make_user("careful")
+        card = make_card(user)
+        self.client.force_login(user)
+        self.client.post(reverse("delete_card"), {"confirm_username": "wrong"})
+        self.assertTrue(EmergencyCard.objects.filter(pk=card.pk).exists())
+
+    def test_deleting_card_cascades_contacts_and_logs(self):
+        from .models import AccessLog
+
+        user = make_user("cascade")
+        card = make_card(user)
+        EmergencyContact.objects.create(card=card, name="Rel", phone="+919876543210")
+        AccessLog.objects.create(card=card, method="scan")
+        self.client.force_login(user)
+        self.client.post(reverse("delete_card"), {"confirm_username": "cascade"})
+        self.assertEqual(EmergencyContact.objects.count(), 0)
+        self.assertEqual(AccessLog.objects.count(), 0)
+
+    def test_account_deletion_removes_the_user(self):
+        user = make_user("gone")
+        make_card(user)
+        self.client.force_login(user)
+        self.client.post(reverse("delete_account"), {"confirm_username": "gone"})
+        self.assertFalse(User.objects.filter(username="gone").exists())
+
+    def test_purge_command_removes_old_logs_only(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import AccessLog
+
+        user = make_user("purge")
+        card = make_card(user)
+        old = AccessLog.objects.create(card=card, method="scan")
+        AccessLog.objects.filter(pk=old.pk).update(happened_at=timezone.now() - timedelta(days=400))
+        recent = AccessLog.objects.create(card=card, method="scan")
+
+        call_command("purge_access_logs", stdout=StringIO())
+        self.assertFalse(AccessLog.objects.filter(pk=old.pk).exists())
+        self.assertTrue(AccessLog.objects.filter(pk=recent.pk).exists())
+
+    def test_purge_dry_run_deletes_nothing(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import AccessLog
+
+        user = make_user("dry")
+        card = make_card(user)
+        old = AccessLog.objects.create(card=card, method="scan")
+        AccessLog.objects.filter(pk=old.pk).update(happened_at=timezone.now() - timedelta(days=400))
+        call_command("purge_access_logs", "--dry-run", stdout=StringIO())
+        self.assertTrue(AccessLog.objects.filter(pk=old.pk).exists())
