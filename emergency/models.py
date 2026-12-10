@@ -11,6 +11,7 @@ hospital corridor:
 
 from __future__ import annotations
 
+import secrets
 import uuid
 
 from django.conf import settings
@@ -29,6 +30,42 @@ class BloodGroup(models.TextChoices):
     O_POS = "O+", "O+"
     O_NEG = "O-", "O−"
     UNKNOWN = "unknown", "Unknown"
+
+
+def generate_health_id() -> str:
+    """A short code a patient can memorise or a relative can read out.
+
+    No 0/O or 1/I: these get read aloud over a bad phone line and copied by
+    hand onto a form, so ambiguous characters are removed entirely.
+    """
+    alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # Crockford-ish, no vowels to avoid words
+    return "ST-" + "".join(secrets.choice(alphabet) for _ in range(8))
+
+
+class AccessLog(models.Model):
+    """One row per time somebody opened a card through a hospital lookup.
+
+    We never store the patient's query, the requester's IP, or their identity.
+    Only: which card was looked up, when, and how.
+    """
+
+    class Method(models.TextChoices):
+        SCAN = "scan", "QR scan"
+        HEALTH_ID = "health_id", "Health ID lookup"
+        PHONE = "phone", "Phone lookup"
+        NAME = "name", "Name search"
+
+    card = models.ForeignKey("EmergencyCard", on_delete=models.CASCADE, related_name="access_logs")
+    method = models.CharField(max_length=20, choices=Method.choices, default=Method.SCAN)
+    happened_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    region_hint = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        ordering = ["-happened_at"]
+        verbose_name = "card access"
+
+    def __str__(self) -> str:
+        return f"{self.get_method_display()} → {self.card_id} at {self.happened_at:%Y-%m-%d %H:%M}"
 
 
 class Severity(models.TextChoices):
@@ -70,6 +107,25 @@ class EmergencyCard(models.Model):
         blank=True,
         help_text="Language the patient speaks, so staff can greet them properly.",
     )
+    #: Readable code the patient can memorise, print on a card, or a relative can
+    #: dictate over the phone. This is the lookup key when nobody has the QR code.
+    health_id = models.CharField(
+        max_length=12,
+        unique=True,
+        default=generate_health_id,
+        editable=False,
+        db_index=True,
+    )
+    #: Used only for hospital lookup, never shown on the public card.
+    phone = models.CharField(
+        max_length=32,
+        blank=True,
+        db_index=True,
+        help_text="The number a hospital may already have on file. Never shown publicly.",
+    )
+    #: Digits-only copy of `phone`, maintained on save, so "9876543210",
+    #: "+91 98765 43210" and "0091-9876543210" all match the same patient.
+    phone_digits = models.CharField(max_length=32, blank=True, db_index=True, editable=False)
 
     # ── The medical core ────────────────────────────────────────────────────
     blood_group = models.CharField(
@@ -135,6 +191,15 @@ class EmergencyCard(models.Model):
     def __str__(self) -> str:
         return f"{self.display_name} ({self.user.get_username()})"
 
+    def save(self, *args, **kwargs):
+        self.phone_digits = "".join(ch for ch in (self.phone or "") if ch.isdigit())
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            # Keep the derived digits in sync even on a narrow save(); otherwise
+            # a save(update_fields=["phone"]) silently leaves search stale.
+            kwargs["update_fields"] = set(update_fields) | {"phone_digits"}
+        super().save(*args, **kwargs)
+
     # ── Properties used by templates ────────────────────────────────────────
 
     @property
@@ -188,6 +253,19 @@ class EmergencyCard(models.Model):
     @property
     def public_path(self) -> str:
         return reverse("public_card", args=[self.public_id])
+
+    @property
+    def public_url_path(self) -> str:
+        """The path a responder lands on. Short, so it fits on a printed card."""
+        return self.public_path
+
+    @property
+    def hospital_summary(self) -> str:
+        """One line for a hospital search result. Never includes contact data."""
+        parts = [self.display_name, self.age_display]
+        if self.blood_group != BloodGroup.UNKNOWN:
+            parts.append(self.get_blood_group_display())
+        return " · ".join(str(part) for part in parts if part)
 
     # ── PIN handling ────────────────────────────────────────────────────────
 

@@ -45,6 +45,7 @@
     </div>
 
     <footer class="print-card__foot">
+      <p><strong>Health ID {{ card.health_id }}</strong> — any hospital can look this up at {{ request.get_host }}{% url 'hospital_lookup' %}</p>
       <p>Scan for full details · {{ card_url }}</p>
       {% if card.is_pin_protected %}<p>PIN required — ask the patient.</p>{% endif %}
     </footer>

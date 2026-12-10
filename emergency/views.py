@@ -37,8 +37,9 @@ except ImportError:  # pragma: no cover - dev machines without the package
         return decorator
 
 
-from .forms import CardForm, ContactForm, PinForm, SignUpForm, UnlockForm
-from .models import EmergencyCard, EmergencyContact, ScanEvent
+from . import lookup
+from .forms import CardForm, ContactForm, LookupForm, PinForm, SignUpForm, UnlockForm
+from .models import AccessLog, EmergencyCard, EmergencyContact, ScanEvent
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,34 @@ def _is_unlocked(request, card: EmergencyCard) -> bool:
     if timezone.is_naive(unlocked_at):
         unlocked_at = timezone.make_aware(unlocked_at)
     return timezone.now() - unlocked_at < timezone.timedelta(minutes=PIN_SESSION_MINUTES)
+
+
+def _record_access(request, card: EmergencyCard, method: str) -> None:
+    """Count the open, stamp the card, and log how it was reached."""
+    EmergencyCard.objects.filter(pk=card.pk).update(
+        scan_count=card.scan_count + 1, last_scanned_at=timezone.now()
+    )
+    region = (request.META.get("HTTP_CF_IPCOUNTRY") or "")[:64]
+    AccessLog.objects.create(card=card, method=method, region_hint=region)
+    # Kept so existing scan history and the dashboard counter stay meaningful.
+    ScanEvent.objects.create(card=card, region_hint=region)
+
+
+def _render_card(request, card: EmergencyCard, method: str) -> HttpResponse:
+    """The one place a card is rendered for a reader, used by both entry paths."""
+    _record_access(request, card, method)
+    response = render(
+        request,
+        "emergency/public_card.html",
+        {
+            "card": card,
+            "contacts": _public_contacts(card),
+            "now": timezone.now(),
+        },
+    )
+    response["Cache-Control"] = "no-store, max-age=0"
+    response["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
 
 
 def _get_card_for(user) -> EmergencyCard:
@@ -138,26 +167,93 @@ def public_card(request, token):
             status=401 if error else 200,
         )
 
-    EmergencyCard.objects.filter(pk=card.pk).update(
-        scan_count=card.scan_count + 1, last_scanned_at=timezone.now()
-    )
-    ScanEvent.objects.create(
-        card=card,
-        region_hint=(request.META.get("HTTP_CF_IPCOUNTRY") or "")[:64],
-    )
+    return _render_card(request, card, AccessLog.Method.SCAN)
 
-    response = render(
+
+# ---------------------------------------------------------------------------
+# Hospital side: find a patient who cannot tell you anything
+# ---------------------------------------------------------------------------
+
+
+@ratelimit(key="ip", rate="60/h", method=["GET", "POST"], block=True)
+@require_http_methods(["GET", "POST"])
+def hospital_lookup(request):
+    """The page a hospital opens when a patient arrives with no QR code.
+
+    Deliberately usable by anyone: an emergency department should not need an
+    integration, a contract or a login to save a life. What it must not do is
+    hand out medical records on a name guess — so a name or phone search returns
+    a short candidate list, and only a Health ID (or a deliberate "open this
+    patient" click) shows the medical card.
+    """
+    form = LookupForm(request.POST or None)
+    results: list[EmergencyCard] = []
+    outcome = ""
+    searched = False
+
+    if request.method == "POST" and form.is_valid():
+        searched = True
+        health_id = form.cleaned_data.get("health_id", "").strip()
+        name = form.cleaned_data.get("name", "").strip()
+        phone = form.cleaned_data.get("phone", "").strip()
+
+        if health_id:
+            card = lookup.find_by_health_id(health_id)
+            if card:
+                return _render_card(request, card, AccessLog.Method.HEALTH_ID)
+            # Distinguish "private" from "does not exist" using the same rules as
+            # a scan, without leaking anything about the patient.
+            exists = lookup.find_by_health_id_any_state(health_id)
+            outcome = (
+                "That card is switched off by its owner, so it cannot be read."
+                if exists
+                else "No card matches that Health ID. Check the digits and letters."
+            )
+        elif name or phone:
+            results = lookup.search_candidates(name=name, phone=phone)
+            if not results:
+                outcome = (
+                    "No published card matched. Try the Health ID from the patient's "
+                    "card or bracelet, or the phone number they registered."
+                )
+        logger.info(
+            "lookup.performed",
+            extra={
+                "searched_by": "health_id" if health_id else ("phone" if phone else "name"),
+                "result_count": len(results),
+            },
+        )
+
+    return render(
         request,
-        "emergency/public_card.html",
+        "emergency/hospital_lookup.html",
         {
-            "card": card,
-            "contacts": _public_contacts(card),
-            "now": timezone.now(),
+            "form": form,
+            "results": results,
+            "outcome": outcome,
+            "searched": searched,
+            "is_staff_user": request.user.is_staff,
         },
     )
-    response["Cache-Control"] = "no-store, max-age=0"
-    response["X-Robots-Tag"] = "noindex, nofollow, noarchive"
-    return response
+
+
+@ratelimit(key="ip", rate="120/h", method="GET", block=True)
+@require_GET
+def lookup_open_card(request, token):
+    """Second step of a name/phone search: the hospital chose this patient."""
+    card = get_object_or_404(
+        EmergencyCard.objects.select_related("user").prefetch_related("contacts"),
+        public_id=token,
+        is_public=True,
+    )
+    if card.is_pin_protected and not _is_unlocked(request, card):
+        form = UnlockForm(request.GET or None)
+        return render(
+            request,
+            "emergency/public_card_locked.html",
+            {"card": card, "form": form, "error": ""},
+        )
+    return _render_card(request, card, AccessLog.Method.NAME)
 
 
 # ---------------------------------------------------------------------------

@@ -80,6 +80,7 @@ class CardForm(forms.ModelForm):
             "date_of_birth",
             "gender",
             "preferred_language",
+            "phone",
             "blood_group",
             "organ_donor",
             "is_pregnant",
@@ -96,6 +97,7 @@ class CardForm(forms.ModelForm):
         ]
         widgets = {
             "date_of_birth": forms.DateInput(attrs={"type": "date"}),
+            "phone": forms.TextInput(attrs={"inputmode": "tel"}),
             "conditions": forms.Textarea(attrs={"rows": 4}),
             "allergies": forms.Textarea(attrs={"rows": 4}),
             "medications": forms.Textarea(attrs={"rows": 4}),
@@ -105,6 +107,7 @@ class CardForm(forms.ModelForm):
         labels = {
             "display_name": "Name on the card",
             "preferred_language": "Language spoken",
+            "phone": "Phone number (for hospital search)",
             "conditions": "Ongoing conditions",
             "allergies": "Allergies",
             "medications": "Current medicines",
@@ -115,6 +118,8 @@ class CardForm(forms.ModelForm):
             "is_public": "Make this card readable by anyone with the link",
         }
         help_texts = {
+            "phone": "Lets a hospital find this card by the number they already have on "
+            "file. Never shown on the public card.",
             "conditions": "One per line. Example: Type 2 diabetes (since 2019).",
             "allergies": "One per line. Drug allergies first. Example: Penicillin — rash.",
             "medications": "One per line with dose. Example: Metformin 500mg, twice daily.",
@@ -166,6 +171,9 @@ class CardForm(forms.ModelForm):
         if weight is not None and not 1 <= weight <= 400:
             raise ValidationError("Weight must be between 1 and 400 kg.")
         return weight
+
+    def clean_phone(self) -> str:
+        return _clean_phone(self.cleaned_data.get("phone", ""))
 
     def clean_primary_doctor_phone(self) -> str:
         return _clean_phone(self.cleaned_data.get("primary_doctor_phone", ""))
@@ -274,3 +282,47 @@ def _clean_phone(value: str | None) -> str:
     if not re.fullmatch(r"[+0-9 ()\-.]{6,32}", raw):
         raise ValidationError("Use digits, spaces, +, - or brackets only.")
     return raw
+
+
+class LookupForm(forms.Form):
+    """The hospital's search box. Any one field is enough."""
+
+    health_id = forms.CharField(
+        required=False,
+        max_length=16,
+        label="Health ID",
+        widget=forms.TextInput(
+            attrs={
+                "class": INPUT + " font-mono uppercase tracking-widest",
+                "placeholder": "ST-XXXXXXXX",
+                "autocapitalize": "characters",
+                "autocomplete": "off",
+                "spellcheck": "false",
+            }
+        ),
+        help_text="Printed on the patient's card, bracelet or phone sticker.",
+    )
+    name = forms.CharField(
+        required=False,
+        max_length=120,
+        label="Patient name",
+        widget=forms.TextInput(
+            attrs={"class": INPUT, "placeholder": "As written on the file", "autocomplete": "off"}
+        ),
+        help_text="At least three letters. Word order does not matter.",
+    )
+    phone = forms.CharField(
+        required=False,
+        max_length=32,
+        label="Phone number on file",
+        widget=forms.TextInput(
+            attrs={"class": INPUT, "inputmode": "tel", "placeholder": "+91 98765 43210"}
+        ),
+        help_text="Any format. We compare digits only.",
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        if not any((cleaned.get(field) or "").strip() for field in ("health_id", "name", "phone")):
+            raise ValidationError("Enter a Health ID, a name, or a phone number.")
+        return cleaned

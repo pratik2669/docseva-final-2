@@ -15,6 +15,17 @@
   </div>
 {% endif %}
 
+<section class="id-badge">
+  <div>
+    <p class="id-badge__label">Your Health ID</p>
+    <p class="id-badge__value">{{ card.health_id }}</p>
+  </div>
+  <p class="id-badge__hint">
+    Give this to a relative, write it on a form, or print it. Any hospital can
+    find your card with this code — no phone needed.
+  </p>
+</section>
+
 <div class="status-row">
   {% if card.is_public %}
     <span class="pill pill--live">Live</span>

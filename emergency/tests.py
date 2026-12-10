@@ -436,3 +436,121 @@ class PageTests(TestCase):
         self.client.force_login(user)
         response = self.client.get(reverse("landing"))
         self.assertRedirects(response, reverse("card_dashboard"))
+
+
+class HealthIdTests(TestCase):
+    """The code that has to work when the phone does not."""
+
+    def test_health_id_is_generated_and_readable(self):
+        card = make_card(make_user("hid"))
+        self.assertTrue(card.health_id.startswith("ST-"))
+        self.assertEqual(len(card.health_id), 11)  # "ST-" + 8
+        body = card.health_id[3:]
+        self.assertFalse(set(body) & set("01IO"), "ambiguous characters must not appear")
+
+    def test_health_ids_are_unique_across_many_cards(self):
+        ids = {make_card(make_user(f"u{i}"), display_name=f"P{i}").health_id for i in range(25)}
+        self.assertEqual(len(ids), 25)
+
+    def test_normalisation_accepts_human_formats(self):
+        from .lookup import normalise_health_id
+
+        for raw in ["ST-VZ4YF5AC", "st-vz4yf5ac", "STVZ4YF5AC", " st vz4yf5ac ", "VZ4YF5AC"]:
+            self.assertEqual(normalise_health_id(raw), "ST-VZ4YF5AC", raw)
+
+    def test_normalisation_rejects_junk(self):
+        from .lookup import normalise_health_id
+
+        for raw in ["", "hello", "ST-123", "0O1I2345"]:
+            self.assertIsNone(normalise_health_id(raw), raw)
+
+
+class HospitalLookupTests(TestCase):
+    """Any hospital, no login, patient unconscious."""
+
+    def setUp(self):
+        self.patient = make_user("patient")
+        self.card = make_card(self.patient, display_name="Priya Sharma")
+        self.card.phone = "+91 98765 43210"
+        self.card.save(update_fields=["phone"])
+
+    def test_lookup_page_needs_no_login(self):
+        response = self.client.get(reverse("hospital_lookup"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Find a patient")
+
+    def test_health_id_opens_the_card_without_login(self):
+        response = self.client.post(reverse("hospital_lookup"), {"health_id": self.card.health_id})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Priya Sharma")
+        self.assertContains(response, "Penicillin")
+
+    def test_health_id_accepts_lowercase_and_no_dash(self):
+        compact = self.card.health_id.replace("-", "").lower()
+        response = self.client.post(reverse("hospital_lookup"), {"health_id": compact})
+        self.assertContains(response, "Penicillin")
+
+    def test_health_id_lookup_logs_the_access_method(self):
+        from .models import AccessLog
+
+        self.client.post(reverse("hospital_lookup"), {"health_id": self.card.health_id})
+        log = AccessLog.objects.filter(card=self.card).latest("happened_at")
+        self.assertEqual(log.method, AccessLog.Method.HEALTH_ID)
+
+    def test_wrong_health_id_shows_no_medical_content(self):
+        response = self.client.post(reverse("hospital_lookup"), {"health_id": "ST-ZZZZZZZZ"})
+        self.assertNotContains(response, "Penicillin")
+        self.assertContains(response, "No card matches")
+
+    def test_private_card_is_not_reachable_by_health_id(self):
+        self.card.is_public = False
+        self.card.save(update_fields=["is_public"])
+        response = self.client.post(reverse("hospital_lookup"), {"health_id": self.card.health_id})
+        self.assertNotContains(response, "Penicillin")
+        self.assertContains(response, "switched off")
+
+    def test_name_search_returns_candidates_not_medical_content(self):
+        response = self.client.post(reverse("hospital_lookup"), {"name": "priya"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Priya Sharma")
+        self.assertContains(response, self.card.health_id)  # enough to identify
+        self.assertNotContains(response, "Penicillin")  # but not the medical facts
+
+    def test_name_search_ignores_word_order(self):
+        response = self.client.post(reverse("hospital_lookup"), {"name": "sharma priya"})
+        self.assertContains(response, "Priya Sharma")
+
+    def test_short_name_is_not_searched(self):
+        response = self.client.post(reverse("hospital_lookup"), {"name": "pr"})
+        self.assertNotContains(response, "Priya Sharma")
+
+    def test_phone_search_matches_any_format(self):
+        for query in ["9876543210", "+91 98765 43210", "0091-9876543210"]:
+            response = self.client.post(reverse("hospital_lookup"), {"phone": query})
+            self.assertContains(response, "Priya Sharma", msg_prefix=query)
+            self.assertNotContains(response, "Penicillin")
+
+    def test_phone_search_never_finds_private_cards(self):
+        self.card.is_public = False
+        self.card.save(update_fields=["is_public"])
+        response = self.client.post(reverse("hospital_lookup"), {"phone": "9876543210"})
+        self.assertNotContains(response, "Priya Sharma")
+
+    def test_empty_search_asks_for_input(self):
+        response = self.client.post(reverse("hospital_lookup"), {})
+        self.assertEqual(response.status_code, 200)
+
+    def test_lookup_open_card_shows_medical_detail_after_selection(self):
+        response = self.client.get(reverse("lookup_open_card", args=[self.card.public_id]))
+        self.assertContains(response, "Penicillin")
+
+    def test_lookup_open_card_refuses_private_card(self):
+        self.card.is_public = False
+        self.card.save(update_fields=["is_public"])
+        response = self.client.get(reverse("lookup_open_card", args=[self.card.public_id]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_public_card_never_shows_the_health_id_of_others(self):
+        """The scan page may show the ID, but it must not leak the phone number."""
+        response = self.client.get(reverse("public_card", args=[self.card.public_id]))
+        self.assertNotContains(response, "9876543210")

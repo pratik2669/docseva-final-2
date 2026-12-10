@@ -19,6 +19,26 @@ small screen and a slow connection.
 
 ---
 
+## Three ways a hospital reaches the card
+
+The patient may arrive with no phone, no wallet, and no ability to answer questions.
+So a card is reachable three ways, and the QR code is only the first:
+
+| How | When it helps | What the hospital needs |
+|---|---|---|
+| **Scan the QR code** | The patient's phone or wallet card is present | Any camera |
+| **Type the Health ID** | Phone lost, locked or broken; a relative can dictate the code | A short code like `ST-VZ4YF5AC` |
+| **Search name or phone** | Nobody has anything | The name or phone the hospital already has on file |
+
+The hospital entry point is `/find/`, and **it needs no login, no contract and no
+integration** — an emergency department will never wait for onboarding.
+
+Search returns a **short candidate list** with name, age, blood group and Health ID.
+No allergy, medicine or condition is shown until staff deliberately open one patient.
+That one step is what stops "Priya Sharma" from exposing the wrong person's record.
+
+---
+
 ## What the responder sees
 
 | Shown | Never shown |
@@ -37,11 +57,38 @@ different kind of danger.
 
 ## What the owner controls
 
+- **A Health ID** — an 8-character code with no `0/O` or `1/I`, designed to be read
+  aloud over a bad phone line. This is the lookup key when there is no QR code.
+- **A phone number for hospital search** — stored for lookup only, never printed on
+  the public card, and stored digits-only so any format matches.
 - **One master switch.** Off means the public link returns "not found" to everyone.
 - **An optional PIN.** Printed next to the QR code, unlocks the card for 30 minutes in that browser.
 - **A new link, on demand.** Issuing a new link kills every previously printed QR code immediately.
 - **Per-contact visibility.** A number can be stored for the family but hidden from the public card.
 - **A scan log.** Date and time of each scan. We deliberately do not store IP addresses or devices, so "who scanned it" stays private even from us.
+
+---
+
+## Safety model for hospital lookup
+
+Exposing medical records to "any hospital" is only defensible with hard limits:
+
+- A card is findable **only if the owner switched it on**.
+- Health ID is **exact match**; a wrong code and a switched-off card give different
+  messages but neither reveals medical content.
+- Name/phone search returns **identity only**, capped at 10 results.
+- Every reach is **logged against the card** (`AccessLog`) with the method used —
+  scan, Health ID, phone or name — so the patient can see their record was opened.
+- We store **no IP address, no device, no staff identity** for those lookups. The
+  patient learns *that* it happened, not *who* did it.
+- `/find/` is rate-limited to 60 lookups per hour per IP.
+
+What this cannot stop: someone who knows a patient's exact name could open their
+card. That is the price of "works in any hospital with no login". If that trade-off
+is wrong for your deployment, the honest options are (a) require a PIN on the card,
+which then applies to the scan page too, or (b) deploy inside one hospital network
+and put `/find/` behind that network's access control. Both are deployment choices,
+not settings we have quietly invented.
 
 ---
 
@@ -74,7 +121,7 @@ repository.
 ### Tests
 
 ```bash
-python manage.py test emergency      # 40 tests
+python manage.py test emergency      # 59 tests
 ruff check . && black --check .
 ```
 

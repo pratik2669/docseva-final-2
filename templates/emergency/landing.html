@@ -9,6 +9,7 @@
       <span class="brand__word">Safe<strong>Tag</strong></span>
     </a>
     <nav class="landing__links">
+      <a href="{% url 'hospital_lookup' %}">Hospital lookup</a>
       <a href="{% url 'how_it_works' %}">How it works</a>
       <a href="{% url 'login' %}">Sign in</a>
       <a class="btn btn--dark" href="{% url 'signup' %}">Create a card</a>
@@ -25,8 +26,12 @@
     </p>
     <div class="hero__actions">
       <a class="btn btn--primary btn--lg" href="{% url 'signup' %}">Create my card</a>
-      <a class="btn btn--ghost btn--lg" href="{% url 'how_it_works' %}">See what a doctor sees</a>
+      <a class="btn btn--dark btn--lg" href="{% url 'hospital_lookup' %}">I'm hospital staff — find a patient</a>
     </div>
+    <p class="hero__note">
+      Hospital staff need no account. Search by Health ID, name or phone number and
+      open a card in seconds.
+    </p>
     <p class="hero__note">
       Free. Takes about three minutes. You decide what is visible, and you can switch
       it off or issue a new code at any time.
@@ -61,7 +66,18 @@
   </section>
 
   <section class="what">
-    <h2>What responders ask, and what the card answers</h2>
+    <h2>Three ways in, because emergencies are messy</h2>
+    <div class="cards">
+      <article><h3>They scan the QR code</h3><p>On a phone lock screen, a wallet card
+        or a wristband. Opens instantly on any camera.</p></article>
+      <article><h3>They type the Health ID</h3><p>A short code like
+        <span class="mono">ST-VZ4YF5AC</span>, printed on the card. Any hospital can
+        search it — no app, no integration, no contract.</p></article>
+      <article><h3>They search by name or phone</h3><p>The number the hospital already
+        has on file, or the name on the file. A short list comes back; staff pick the
+        right patient before any medical detail is shown.</p></article>
+    </div>
+    <h2 style="margin-top:2rem">What responders ask, and what the card answers</h2>
     <div class="cards">
       <article><h3>“Any allergies?”</h3><p>Listed in the order that matters — drug
         allergies first, because those cause the most avoidable harm.</p></article>

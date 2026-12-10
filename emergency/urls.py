@@ -9,6 +9,9 @@ urlpatterns = [
     path("", views.landing, name="landing"),
     path("how-it-works/", views.how_it_works, name="how_it_works"),
     path("c/<uuid:token>/", views.public_card, name="public_card"),
+    # Hospital lookup: no login, because emergencies do not wait for one
+    path("find/", views.hospital_lookup, name="hospital_lookup"),
+    path("find/<uuid:token>/", views.lookup_open_card, name="lookup_open_card"),
     path("healthz/", views.healthz, name="healthz"),
     path("robots.txt", views.robots_txt, name="robots_txt"),
     # Auth
