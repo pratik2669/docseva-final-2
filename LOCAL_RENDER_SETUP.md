@@ -14,6 +14,13 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+Before running the app, add a local `SECRET_KEY` — `.env.local.example` intentionally
+ships without one:
+
+```bash
+python -c "from django.core.management.utils import get_random_secret_key; print('SECRET_KEY=' + get_random_secret_key())" >> .env
+```
+
 For fish shell:
 
 ```fish

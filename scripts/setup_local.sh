@@ -8,6 +8,9 @@ if [ ! -f .env ]; then
   echo "Created .env from .env.local.example"
 fi
 
+# No default secret ships in the repo — generate a unique SECRET_KEY on first run.
+python scripts/ensure_secret_key.py .env
+
 python -m venv .venv
 # shellcheck source=/dev/null
 source .venv/bin/activate

@@ -70,15 +70,22 @@ def env_list(name: str, default: str = "") -> list[str]:
 # Core
 # ---------------------------------------------------------------------------
 
-SECRET_KEY = env("SECRET_KEY", "dev-only-change-this-secret-key")
 DEBUG = env_bool("DEBUG", False)  # Default OFF — must be explicitly enabled locally
 
 TESTING = "test" in sys.argv
 
-if not DEBUG and SECRET_KEY == "dev-only-change-this-secret-key":
+# No hardcoded fallback: a missing SECRET_KEY is a hard error in every mode.
+# Locally, scripts/setup_local.sh and scripts/run_lan.sh generate a unique key.
+_secret_key = env("SECRET_KEY").strip()
+
+if TESTING:
+    SECRET_KEY = _secret_key or "test-only-insecure-key"
+elif _secret_key:
+    SECRET_KEY = _secret_key
+else:
     raise ImproperlyConfigured(
-        "Set a strong SECRET_KEY when DEBUG=False.  "
-        'Generate one with: python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"'
+        "SECRET_KEY is not set.  "
+        'Generate one with: python -c "from django.core.management.utils import get_random_secret_key; print(\'SECRET_KEY=\' + get_random_secret_key())" >> .env'
     )
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1,0.0.0.0,testserver")
